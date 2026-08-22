@@ -14,6 +14,9 @@ import {
   QrCode,
   Lock,
   Trash2,
+  ClipboardList,
+  Heart,
+  Copy,
 } from "lucide-react";
 
 interface Item {
@@ -32,20 +35,33 @@ interface Item {
   reserved_until: string | null;
 }
 
+interface Reservation {
+  id: string;
+  item_id: string;
+  guest_name: string;
+  guest_email: string | null;
+  guest_message: string | null;
+  contribution_amount: number | null;
+  created_at: string;
+}
+
 export default function Home() {
   const [items, setItems] = useState<Item[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [scraping, setScraping] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Admin PIN Protection
+  // Admin Mode
   const [isAdmin, setIsAdmin] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
+  const [showReservationsModal, setShowReservationsModal] = useState(false);
   const [enteredPin, setEnteredPin] = useState("");
-  const ADMIN_PIN = "1234"; // <-- Change your secret 4-digit PIN here
+  const ADMIN_PIN = "1234";
 
-  // Couple UPI details for money pooling (replace with your actual UPI)
+  // Couple UPI details
   const COUPLE_UPI_ID = "kevin.kotak92@okicici";
+  const [copiedUpi, setCopiedUpi] = useState(false);
 
   // Add Item Modal Form state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -66,8 +82,8 @@ export default function Home() {
 
   useEffect(() => {
     fetchItems();
+    fetchReservations();
 
-    // Realtime Supabase Subscription
     const channel = supabase
       .channel("realtime-items")
       .on(
@@ -101,13 +117,21 @@ export default function Home() {
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (!error && data) {
-      setItems(data);
-    }
+    if (!error && data) setItems(data);
     setLoading(false);
   }
 
-  // URL Auto-fill Scraper
+  async function fetchReservations() {
+    const { data, error } = await supabase
+      .from("reservations")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error && data) {
+      setReservations(data);
+    }
+  }
+
   async function handleScrape() {
     if (!urlInput) return;
     setScraping(true);
@@ -128,7 +152,6 @@ export default function Home() {
     }
   }
 
-  // Add Item to Supabase
   async function handleAddItem(e: React.FormEvent) {
     e.preventDefault();
     if (!title || !urlInput) return;
@@ -165,22 +188,17 @@ export default function Home() {
     setSaving(false);
   }
 
-  // Admin delete item
   async function handleDeleteItem(id: string) {
     if (!confirm("Are you sure you want to remove this gift?")) return;
     const { error } = await supabase.from("items").delete().eq("id", id);
-    if (!error) {
-      setItems((prev) => prev.filter((item) => item.id !== id));
-    }
+    if (!error) setItems((prev) => prev.filter((item) => item.id !== id));
   }
 
-  // Check 15-min soft lock
   function isItemLocked(item: Item): boolean {
     if (!item.reserved_until) return false;
     return new Date(item.reserved_until).getTime() > Date.now();
   }
 
-  // Open modal & acquire soft lock
   async function handleOpenReserveModal(item: Item) {
     setSelectedItem(item);
     if (!item.is_group_gift) {
@@ -192,7 +210,6 @@ export default function Home() {
     }
   }
 
-  // Cancel reservation & release soft lock
   async function handleCancelModal() {
     if (selectedItem && !selectedItem.is_group_gift && !selectedItem.is_purchased) {
       await supabase
@@ -207,7 +224,6 @@ export default function Home() {
     setContributionAmount("");
   }
 
-  // Confirm Purchase or Group Contribution
   async function handleReserveSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedItem || !guestName) return;
@@ -215,7 +231,6 @@ export default function Home() {
 
     const amount = contributionAmount ? parseFloat(contributionAmount) : null;
 
-    // Record reservation
     await supabase.from("reservations").insert([
       {
         item_id: selectedItem.id,
@@ -226,7 +241,6 @@ export default function Home() {
       },
     ]);
 
-    // Update item status
     if (selectedItem.is_group_gift && amount) {
       const newCollected = (selectedItem.collected_amount || 0) + amount;
       const isFullyFunded = newCollected >= selectedItem.target_amount;
@@ -254,6 +268,13 @@ export default function Home() {
     setGuestMessage("");
     setContributionAmount("");
     fetchItems();
+    fetchReservations();
+  }
+
+  function copyUpiToClipboard() {
+    navigator.clipboard.writeText(COUPLE_UPI_ID);
+    setCopiedUpi(true);
+    setTimeout(() => setCopiedUpi(false), 2500);
   }
 
   return (
@@ -271,16 +292,25 @@ export default function Home() {
           {isAdmin ? (
             <>
               <button
+                onClick={() => {
+                  fetchReservations();
+                  setShowReservationsModal(true);
+                }}
+                className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-full transition shadow-sm"
+              >
+                <ClipboardList className="w-4 h-4" /> Guest Activity ({reservations.length})
+              </button>
+              <button
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-1.5 bg-stone-900 text-white text-sm px-4 py-2 rounded-full hover:bg-stone-800 transition"
+                className="flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-full transition"
               >
                 <Plus className="w-4 h-4" /> Add Item
               </button>
               <button
                 onClick={() => setIsAdmin(false)}
-                className="text-xs text-stone-500 hover:text-stone-800 underline"
+                className="text-xs text-stone-500 hover:text-stone-800 underline ml-1"
               >
-                Exit Admin
+                Exit
               </button>
             </>
           ) : (
@@ -475,6 +505,7 @@ export default function Home() {
                     setIsAdmin(true);
                     setShowPinModal(false);
                     setEnteredPin("");
+                    fetchReservations();
                   } else {
                     alert("Incorrect PIN");
                   }
@@ -482,6 +513,96 @@ export default function Home() {
                 className="px-4 py-1.5 bg-stone-900 text-white rounded-lg text-xs font-medium"
               >
                 Unlock
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN GUEST CONTRIBUTIONS MODAL */}
+      {showReservationsModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+              <div>
+                <h3 className="text-xl font-serif font-medium text-stone-900 flex items-center gap-2">
+                  <Heart className="w-5 h-5 text-rose-500 fill-rose-500" /> Guest Contributions & Wishes
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  See who gifted what, their contribution amount, and their wedding messages.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowReservationsModal(false)}
+                className="text-stone-400 hover:text-stone-700 text-sm font-medium"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="overflow-y-auto mt-4 space-y-3 flex-1 pr-1">
+              {reservations.length === 0 ? (
+                <div className="text-center py-12 text-stone-400 text-sm">
+                  No guest contributions recorded yet.
+                </div>
+              ) : (
+                reservations.map((r) => {
+                  const matchedItem = items.find((it) => it.id === r.item_id);
+                  return (
+                    <div
+                      key={r.id}
+                      className="p-4 rounded-xl border border-stone-200 bg-stone-50 flex flex-col gap-2"
+                    >
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <div className="font-semibold text-stone-900 text-sm">{r.guest_name}</div>
+                          {r.guest_email && (
+                            <div className="text-xs text-stone-400">{r.guest_email}</div>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          {r.contribution_amount ? (
+                            <span className="font-semibold text-indigo-700 text-sm bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full">
+                              ₹{r.contribution_amount.toLocaleString("en-IN")}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 font-semibold px-2.5 py-1 rounded-full">
+                              Full Gift Purchased
+                            </span>
+                          )}
+                          <div className="text-[10px] text-stone-400 mt-1">
+                            {new Date(r.created_at).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-xs text-stone-600 bg-white p-2.5 rounded-lg border border-stone-200/60">
+                        <span className="font-medium text-stone-700">Item: </span>
+                        {matchedItem ? matchedItem.title : "Registry Gift"}
+                      </div>
+
+                      {r.guest_message && (
+                        <div className="text-xs italic text-stone-700 bg-amber-50/60 p-2.5 rounded-lg border border-amber-100/60">
+                          "{r.guest_message}"
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-stone-200 flex justify-end">
+              <button
+                onClick={() => setShowReservationsModal(false)}
+                className="px-4 py-2 bg-stone-900 text-white rounded-lg text-xs font-medium hover:bg-stone-800"
+              >
+                Close
               </button>
             </div>
           </div>
@@ -625,15 +746,32 @@ export default function Home() {
 
             {/* Store Link or UPI Info */}
             {selectedItem.is_group_gift ? (
-              <div className="mt-4 p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 space-y-2">
+              <div className="mt-4 p-3.5 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 space-y-2">
                 <div className="flex items-center gap-2 font-semibold">
-                  <QrCode className="w-4 h-4" /> Transfer via UPI / GPay / PhonePe:
+                  <QrCode className="w-4 h-4 text-indigo-700" /> Transfer via UPI / GPay / PhonePe:
                 </div>
-                <div className="font-mono bg-white p-2 rounded border border-indigo-100 text-stone-800 font-medium">
-                  {COUPLE_UPI_ID}
+                <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-indigo-100">
+                  <span className="font-mono text-stone-900 font-medium select-all">
+                    {COUPLE_UPI_ID}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyUpiToClipboard}
+                    className="flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2 py-1 rounded"
+                  >
+                    {copiedUpi ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" /> Copied!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy
+                      </>
+                    )}
+                  </button>
                 </div>
                 <p className="text-[11px] text-indigo-700">
-                  Send your desired amount via UPI, then record your contribution below!
+                  Send your contribution via UPI, then confirm your details below!
                 </p>
               </div>
             ) : (

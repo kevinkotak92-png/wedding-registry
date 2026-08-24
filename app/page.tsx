@@ -19,6 +19,7 @@ import {
   Mail,
   Send,
   CheckCircle2,
+  MessageSquare,
 } from "lucide-react";
 
 interface Item {
@@ -95,8 +96,9 @@ export default function Home() {
     fetchItems();
     fetchReservations();
 
-    const channel = supabase
-      .channel("realtime-registry-updates")
+    // Subscribe to realtime item changes
+    const itemsChannel = supabase
+      .channel("realtime-items-channel")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "items" },
@@ -116,8 +118,33 @@ export default function Home() {
       )
       .subscribe();
 
+    // Subscribe to realtime reservations / wishes changes
+    const reservationsChannel = supabase
+      .channel("realtime-reservations-channel")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "reservations" },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            setReservations((prev) => [payload.new as Reservation, ...prev]);
+          } else if (payload.eventType === "UPDATE") {
+            setReservations((prev) =>
+              prev.map((r) =>
+                r.id === payload.new.id ? (payload.new as Reservation) : r
+              )
+            );
+          } else if (payload.eventType === "DELETE") {
+            setReservations((prev) =>
+              prev.filter((r) => r.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(itemsChannel);
+      supabase.removeChannel(reservationsChannel);
     };
   }, []);
 
@@ -211,20 +238,30 @@ export default function Home() {
     if (!purchasingItem) return;
     setSubmittingPurchase(true);
 
-    await supabase.from("reservations").insert([
+    const guest = buyerName.trim() || "A Loving Guest";
+
+    const { error: resError } = await supabase.from("reservations").insert([
       {
         item_id: purchasingItem.id,
-        guest_name: buyerName.trim() || "A Wedding Guest",
+        guest_name: guest,
         guest_email: null,
-        guest_message: null,
+        guest_message: "Purchased the complete gift.",
         contribution_amount: purchasingItem.price,
       },
     ]);
 
-    await supabase
+    if (resError) {
+      alert("Note: Could not record purchaser details: " + resError.message);
+    }
+
+    const { error: itemError } = await supabase
       .from("items")
       .update({ is_purchased: true })
       .eq("id", purchasingItem.id);
+
+    if (itemError) {
+      alert("Error updating item: " + itemError.message);
+    }
 
     setSubmittingPurchase(false);
     setPurchasingItem(null);
@@ -240,27 +277,36 @@ export default function Home() {
     setSubmittingContribution(true);
 
     const amount = parseFloat(groupContributionAmount);
+    const guest = groupContributorName.trim() || "A Loving Guest";
 
-    await supabase.from("reservations").insert([
+    const { error: resError } = await supabase.from("reservations").insert([
       {
         item_id: selectedGroupItem.id,
-        guest_name: groupContributorName.trim() || "A Wedding Guest",
+        guest_name: guest,
         guest_email: null,
-        guest_message: null,
+        guest_message: `Contributed ₹${amount.toLocaleString("en-IN")} via UPI`,
         contribution_amount: amount,
       },
     ]);
 
+    if (resError) {
+      alert("Note: Could not record contribution: " + resError.message);
+    }
+
     const newCollected = (selectedGroupItem.collected_amount || 0) + amount;
     const isFullyFunded = newCollected >= selectedGroupItem.target_amount;
 
-    await supabase
+    const { error: itemError } = await supabase
       .from("items")
       .update({
         collected_amount: newCollected,
         is_purchased: isFullyFunded,
       })
       .eq("id", selectedGroupItem.id);
+
+    if (itemError) {
+      alert("Error updating item: " + itemError.message);
+    }
 
     setSubmittingContribution(false);
     setSelectedGroupItem(null);
@@ -276,7 +322,7 @@ export default function Home() {
     if (!wishName.trim() || !wishMessage.trim()) return;
     setSubmittingWish(true);
 
-    await supabase.from("reservations").insert([
+    const { error } = await supabase.from("reservations").insert([
       {
         item_id: null,
         guest_name: wishName.trim(),
@@ -286,11 +332,15 @@ export default function Home() {
       },
     ]);
 
+    if (error) {
+      alert("Error sending message: " + error.message);
+    } else {
+      setWishSubmitted(true);
+      setWishName("");
+      setWishMessage("");
+      fetchReservations();
+    }
     setSubmittingWish(false);
-    setWishSubmitted(true);
-    setWishName("");
-    setWishMessage("");
-    fetchReservations();
   }
 
   function copyUpiToClipboard() {
@@ -385,10 +435,10 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 4: Two-Column Information Section (How It Works + Wedding Wishes) */}
+      {/* SECTION 4: Two-Column Information Section */}
       <section className="max-w-7xl mx-auto px-6 sm:px-12 py-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT COLUMN: How the Registry Works (7 Cols on Desktop) */}
+          {/* LEFT COLUMN: How the Registry Works */}
           <div className="lg:col-span-7 bg-white p-8 sm:p-10 rounded-3xl border border-[#E4D6B8] shadow-sm space-y-6">
             <div className="space-y-1.5 border-b border-[#E4D6B8]/60 pb-4">
               <span className="text-[11px] uppercase tracking-widest text-[#C7A96B] font-semibold">
@@ -441,7 +491,7 @@ export default function Home() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Leave Us a Wedding Wish (5 Cols on Desktop) */}
+          {/* RIGHT COLUMN: Leave Us a Wedding Wish */}
           <div className="lg:col-span-5 bg-white p-8 sm:p-10 rounded-3xl border border-[#E4D6B8] shadow-sm space-y-6">
             <div className="space-y-1.5 border-b border-[#E4D6B8]/60 pb-4">
               <span className="text-[11px] uppercase tracking-widest text-[#C7A96B] font-semibold">
@@ -716,9 +766,9 @@ export default function Home() {
         <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8]">
             <h3 className="text-xl font-serif text-[#17253A]">Mark as Purchased</h3>
-            <p className="text-xs text-[#20232A]/70 mt-1">{purchasingItem.title}</p>
+            <p className="text-xs text-[#20232A]/70 mt-1 font-medium">{purchasingItem.title}</p>
             <p className="text-xs text-[#20232A]/80 mt-3 leading-relaxed">
-              Once marked, other guests will see that this gift has been taken care of.
+              Once marked, other guests will see that this gift has already been taken care of.
             </p>
 
             <form onSubmit={handleConfirmPurchase} className="mt-4 space-y-4">
@@ -765,7 +815,7 @@ export default function Home() {
         <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8]">
             <h3 className="text-xl font-serif text-[#17253A]">Contribute to Group Gift</h3>
-            <p className="text-xs text-[#20232A]/70 mt-1">{selectedGroupItem.title}</p>
+            <p className="text-xs text-[#20232A]/70 mt-1 font-medium">{selectedGroupItem.title}</p>
 
             <div className="mt-4 p-3.5 bg-[#F8F5EF] border border-[#E4D6B8] rounded-2xl text-xs space-y-2">
               <div className="flex items-center gap-2 font-medium text-[#17253A]">
@@ -792,7 +842,7 @@ export default function Home() {
                 </button>
               </div>
               <p className="text-[11px] text-[#20232A]/70 leading-relaxed">
-                Send your contribution via UPI, then record your amount below so we can update the progress.
+                Send your contribution via UPI, then record your amount below so the registry progress updates.
               </p>
             </div>
 
@@ -906,7 +956,7 @@ export default function Home() {
                   <Heart className="w-5 h-5 text-[#C7A96B] fill-[#C7A96B]" /> Guest Activity & Wishes
                 </h3>
                 <p className="text-xs text-[#20232A]/70 mt-0.5">
-                  Contributions and personal wedding wishes from guests.
+                  Live contributions and personal wedding wishes from guests.
                 </p>
               </div>
               <button
@@ -925,6 +975,8 @@ export default function Home() {
               ) : (
                 reservations.map((r) => {
                   const matchedItem = items.find((it) => it.id === r.item_id);
+                  const isWishOnly = !r.item_id;
+
                   return (
                     <div
                       key={r.id}
@@ -940,13 +992,17 @@ export default function Home() {
                           )}
                         </div>
                         <div className="text-right">
-                          {r.contribution_amount ? (
+                          {isWishOnly ? (
+                            <span className="text-xs text-[#C7A96B] bg-[#17253A] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 justify-end">
+                              <MessageSquare className="w-3 h-3" /> Wedding Wish
+                            </span>
+                          ) : r.contribution_amount ? (
                             <span className="font-semibold text-[#17253A] text-xs bg-white border border-[#E4D6B8] px-2.5 py-1 rounded-full">
                               ₹{r.contribution_amount.toLocaleString("en-IN")}
                             </span>
                           ) : (
-                            <span className="text-xs text-[#C7A96B] bg-[#17253A] font-semibold px-2.5 py-1 rounded-full">
-                              Wedding Wish
+                            <span className="text-xs text-[#17253A] bg-white border border-[#E4D6B8] font-semibold px-2.5 py-1 rounded-full">
+                              Gift Marked as Purchased
                             </span>
                           )}
                           <div className="text-[10px] text-[#20232A]/40 mt-1">

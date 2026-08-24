@@ -75,16 +75,13 @@ export default function Home() {
   const [category, setCategory] = useState("Home & Living");
   const [isGroupGift, setIsGroupGift] = useState(false);
 
-  // Group Contribution Modal state
-  const [selectedGroupItem, setSelectedGroupItem] = useState<Item | null>(null);
-  const [groupContributorName, setGroupContributorName] = useState("");
-  const [groupContributionAmount, setGroupContributionAmount] = useState("");
-  const [submittingContribution, setSubmittingContribution] = useState(false);
-
-  // Mark as Purchased Confirmation Modal
-  const [purchasingItem, setPurchasingItem] = useState<Item | null>(null);
-  const [buyerName, setBuyerName] = useState("");
-  const [submittingPurchase, setSubmittingPurchase] = useState(false);
+  // Guest Gift & Reservation Modal state
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
+  const [guestMessage, setGuestMessage] = useState("");
+  const [contributionAmount, setContributionAmount] = useState("");
+  const [reserving, setReserving] = useState(false);
 
   // Standalone Wedding Wishes Form state
   const [wishName, setWishName] = useState("");
@@ -232,86 +229,72 @@ export default function Home() {
     if (!error) setItems((prev) => prev.filter((item) => item.id !== id));
   }
 
-  // Handle Mark as Purchased
-  async function handleConfirmPurchase(e: React.FormEvent) {
-    e.preventDefault();
-    if (!purchasingItem) return;
-    setSubmittingPurchase(true);
-
-    const guest = buyerName.trim() || "A Loving Guest";
-
-    const { error: resError } = await supabase.from("reservations").insert([
-      {
-        item_id: purchasingItem.id,
-        guest_name: guest,
-        guest_email: null,
-        guest_message: "Purchased the complete gift.",
-        contribution_amount: purchasingItem.price,
-      },
-    ]);
-
-    if (resError) {
-      alert("Note: Could not record purchaser details: " + resError.message);
-    }
-
-    const { error: itemError } = await supabase
-      .from("items")
-      .update({ is_purchased: true })
-      .eq("id", purchasingItem.id);
-
-    if (itemError) {
-      alert("Error updating item: " + itemError.message);
-    }
-
-    setSubmittingPurchase(false);
-    setPurchasingItem(null);
-    setBuyerName("");
-    fetchItems();
-    fetchReservations();
+  // Open the Gift Modal
+  function handleOpenGiftModal(item: Item) {
+    setSelectedItem(item);
+    setGuestName("");
+    setGuestEmail("");
+    setGuestMessage("");
+    setContributionAmount("");
   }
 
-  // Handle Group Fund Contribution
-  async function handleConfirmGroupContribution(e: React.FormEvent) {
+  // Handle Mark as Purchased / Group Contribution Submit with Name and Wish
+  async function handleReserveSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedGroupItem || !groupContributionAmount) return;
-    setSubmittingContribution(true);
+    if (!selectedItem || !guestName.trim()) return;
+    setReserving(true);
 
-    const amount = parseFloat(groupContributionAmount);
-    const guest = groupContributorName.trim() || "A Loving Guest";
+    const amount = contributionAmount ? parseFloat(contributionAmount) : selectedItem.price;
 
     const { error: resError } = await supabase.from("reservations").insert([
       {
-        item_id: selectedGroupItem.id,
-        guest_name: guest,
-        guest_email: null,
-        guest_message: `Contributed ₹${amount.toLocaleString("en-IN")} via UPI`,
+        item_id: selectedItem.id,
+        guest_name: guestName.trim(),
+        guest_email: guestEmail.trim() || null,
+        guest_message: guestMessage.trim() || null,
         contribution_amount: amount,
       },
     ]);
 
     if (resError) {
-      alert("Note: Could not record contribution: " + resError.message);
+      alert("Note: Could not record submission details: " + resError.message);
     }
 
-    const newCollected = (selectedGroupItem.collected_amount || 0) + amount;
-    const isFullyFunded = newCollected >= selectedGroupItem.target_amount;
+    if (selectedItem.is_group_gift && contributionAmount) {
+      const parsedAmount = parseFloat(contributionAmount);
+      const newCollected = (selectedItem.collected_amount || 0) + parsedAmount;
+      const isFullyFunded = newCollected >= selectedItem.target_amount;
 
-    const { error: itemError } = await supabase
-      .from("items")
-      .update({
-        collected_amount: newCollected,
-        is_purchased: isFullyFunded,
-      })
-      .eq("id", selectedGroupItem.id);
+      const { error: itemError } = await supabase
+        .from("items")
+        .update({
+          collected_amount: newCollected,
+          is_purchased: isFullyFunded,
+        })
+        .eq("id", selectedItem.id);
 
-    if (itemError) {
-      alert("Error updating item: " + itemError.message);
+      if (itemError) {
+        alert("Error updating item: " + itemError.message);
+      }
+    } else {
+      const { error: itemError } = await supabase
+        .from("items")
+        .update({
+          is_purchased: true,
+        })
+        .eq("id", selectedItem.id);
+
+      if (itemError) {
+        alert("Error updating item: " + itemError.message);
+      }
     }
 
-    setSubmittingContribution(false);
-    setSelectedGroupItem(null);
-    setGroupContributorName("");
-    setGroupContributionAmount("");
+    setReserving(false);
+    setSelectedItem(null);
+    setGuestName("");
+    setGuestEmail("");
+    setGuestMessage("");
+    setContributionAmount("");
     fetchItems();
     fetchReservations();
   }
@@ -460,7 +443,7 @@ export default function Home() {
                 <div>
                   <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Choose a Gift</h4>
                   <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed mt-0.5">
-                    Browse the things Kevin & Abigail have chosen for their new home and life together.
+                    Browse the items Kevin & Abigail have chosen for their new home and life together.
                   </p>
                 </div>
               </div>
@@ -470,9 +453,9 @@ export default function Home() {
                   2
                 </div>
                 <div>
-                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Purchase It</h4>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Purchase or Contribute</h4>
                   <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed mt-0.5">
-                    Follow the direct store link or transfer any contribution amount toward group funds via UPI.
+                    Open the store link to buy the item directly, or send any custom amount toward group funds via UPI.
                   </p>
                 </div>
               </div>
@@ -482,9 +465,9 @@ export default function Home() {
                   3
                 </div>
                 <div>
-                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Mark as Purchased</h4>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Mark as Purchased & Leave a Wish</h4>
                   <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed mt-0.5">
-                    Click &quot;Mark as Purchased&quot; so other guests know it has already been taken care of. This helps prevent duplicate gifts.
+                    Click &quot;Gift This Item&quot; to enter your name and an optional wedding wish, then mark it as purchased so other guests know it has been taken care of.
                   </p>
                 </div>
               </div>
@@ -685,30 +668,18 @@ export default function Home() {
                       </button>
                     ) : item.is_group_gift ? (
                       <button
-                        onClick={() => setSelectedGroupItem(item)}
+                        onClick={() => handleOpenGiftModal(item)}
                         className="w-full bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C7A96B]/30"
                       >
                         <Users className="w-3.5 h-3.5 text-[#C7A96B]" /> Contribute Any Amount
                       </button>
                     ) : (
-                      <div className="flex gap-2">
-                        {item.product_url && (
-                          <a
-                            href={item.product_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex-1 py-3 bg-[#F8F5EF] hover:bg-[#E4D6B8]/50 text-[#17253A] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 border border-[#E4D6B8]"
-                          >
-                            Open Link <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                        <button
-                          onClick={() => setPurchasingItem(item)}
-                          className="flex-1 py-3 bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 shadow-sm"
-                        >
-                          Mark as Purchased
-                        </button>
-                      </div>
+                      <button
+                        onClick={() => handleOpenGiftModal(item)}
+                        className="w-full py-3 bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 shadow-sm"
+                      >
+                        Gift This Item
+                      </button>
                     )}
                   </div>
                 </div>
@@ -761,115 +732,111 @@ export default function Home() {
         </div>
       </footer>
 
-      {/* MODAL: MARK AS PURCHASED CONFIRMATION */}
-      {purchasingItem && (
+      {/* GUEST CONTRIBUTION & MARK AS PURCHASED MODAL */}
+      {selectedItem && (
         <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8]">
-            <h3 className="text-xl font-serif text-[#17253A]">Mark as Purchased</h3>
-            <p className="text-xs text-[#20232A]/70 mt-1 font-medium">{purchasingItem.title}</p>
-            <p className="text-xs text-[#20232A]/80 mt-3 leading-relaxed">
-              Once marked, other guests will see that this gift has already been taken care of.
-            </p>
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8] font-sans">
+            <h3 className="text-xl font-serif text-[#17253A]">
+              {selectedItem.is_group_gift ? "Contribute to Group Gift" : "Gift This Item"}
+            </h3>
+            <p className="text-xs text-[#20232A]/70 mt-1 font-medium">{selectedItem.title}</p>
 
-            <form onSubmit={handleConfirmPurchase} className="mt-4 space-y-4">
+            {/* Direct Store Link or UPI Info */}
+            {selectedItem.is_group_gift ? (
+              <div className="mt-4 p-3.5 bg-[#F8F5EF] border border-[#E4D6B8] rounded-2xl text-xs space-y-2">
+                <div className="flex items-center gap-2 font-medium text-[#17253A]">
+                  <QrCode className="w-4 h-4 text-[#C7A96B]" /> Transfer via UPI / GPay / PhonePe:
+                </div>
+                <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#E4D6B8]">
+                  <span className="font-mono text-[#17253A] font-medium select-all">
+                    {COUPLE_UPI_ID}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyUpiToClipboard}
+                    className="flex items-center gap-1 text-[11px] font-semibold text-[#17253A] hover:text-[#C7A96B] bg-[#F8F5EF] px-2 py-1 rounded-lg border border-[#E4D6B8] transition"
+                  >
+                    {copiedUpi ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#20232A]/70 leading-relaxed">
+                  Send your contribution via UPI, then confirm your details and wedding wish below.
+                </p>
+              </div>
+            ) : (
+              selectedItem.product_url && (
+                <a
+                  href={selectedItem.product_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 flex items-center justify-center gap-2 w-full py-2.5 bg-[#F8F5EF] text-[#17253A] border border-[#E4D6B8] rounded-xl text-xs font-semibold hover:bg-[#E4D6B8]/40 transition"
+                >
+                  Open Store Website <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )
+            )}
+
+            <form onSubmit={handleReserveSubmit} className="mt-4 space-y-3">
+              {selectedItem.is_group_gift && (
+                <div>
+                  <label className="block text-xs font-medium text-[#17253A] mb-1">
+                    Your Contribution Amount (₹ INR) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    placeholder="e.g. 2000"
+                    value={contributionAmount}
+                    onChange={(e) => setContributionAmount(e.target.value)}
+                    className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-[#17253A] mb-1">
-                  Your Name (Optional)
+                  Your Name *
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Aunt Sarah & Uncle Dave"
-                  value={buyerName}
-                  onChange={(e) => setBuyerName(e.target.value)}
-                  className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPurchasingItem(null);
-                    setBuyerName("");
-                  }}
-                  className="px-4 py-2 border border-[#E4D6B8] rounded-xl text-xs text-[#20232A] hover:bg-[#F8F5EF]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingPurchase}
-                  className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition disabled:opacity-50 flex items-center gap-1.5"
-                >
-                  {submittingPurchase && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Confirm as Purchased
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: GROUP CONTRIBUTION */}
-      {selectedGroupItem && (
-        <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8]">
-            <h3 className="text-xl font-serif text-[#17253A]">Contribute to Group Gift</h3>
-            <p className="text-xs text-[#20232A]/70 mt-1 font-medium">{selectedGroupItem.title}</p>
-
-            <div className="mt-4 p-3.5 bg-[#F8F5EF] border border-[#E4D6B8] rounded-2xl text-xs space-y-2">
-              <div className="flex items-center gap-2 font-medium text-[#17253A]">
-                <QrCode className="w-4 h-4 text-[#C7A96B]" /> Transfer via UPI / GPay / PhonePe:
-              </div>
-              <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#E4D6B8]">
-                <span className="font-mono text-[#17253A] font-medium select-all">
-                  {COUPLE_UPI_ID}
-                </span>
-                <button
-                  type="button"
-                  onClick={copyUpiToClipboard}
-                  className="flex items-center gap-1 text-[11px] font-semibold text-[#17253A] hover:text-[#C7A96B] bg-[#F8F5EF] px-2 py-1 rounded-lg border border-[#E4D6B8] transition"
-                >
-                  {copiedUpi ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-600" /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" /> Copy
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="text-[11px] text-[#20232A]/70 leading-relaxed">
-                Send your contribution via UPI, then record your amount below so the registry progress updates.
-              </p>
-            </div>
-
-            <form onSubmit={handleConfirmGroupContribution} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-[#17253A] mb-1">
-                  Contribution Amount (₹ INR) *
-                </label>
-                <input
-                  type="number"
                   required
-                  placeholder="e.g. 2000"
-                  value={groupContributionAmount}
-                  onChange={(e) => setGroupContributionAmount(e.target.value)}
+                  placeholder="e.g. Aunt Sarah & Uncle Dave"
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
                   className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#17253A] mb-1">
-                  Your Name (Optional)
+                  Your Email (Optional, for our thank-you note)
                 </label>
                 <input
-                  type="text"
-                  placeholder="e.g. Aunt Sarah & Uncle Dave"
-                  value={groupContributorName}
-                  onChange={(e) => setGroupContributorName(e.target.value)}
+                  type="email"
+                  placeholder="you@example.com"
+                  value={guestEmail}
+                  onChange={(e) => setGuestEmail(e.target.value)}
+                  className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
+                  Wedding Wish / Note for Kevin & Abigail
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Wishing you both a lifetime of happiness, joy, and laughter!"
+                  value={guestMessage}
+                  onChange={(e) => setGuestMessage(e.target.value)}
                   className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                 />
               </div>
@@ -878,9 +845,11 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedGroupItem(null);
-                    setGroupContributorName("");
-                    setGroupContributionAmount("");
+                    setSelectedItem(null);
+                    setGuestName("");
+                    setGuestEmail("");
+                    setGuestMessage("");
+                    setContributionAmount("");
                   }}
                   className="px-4 py-2 border border-[#E4D6B8] rounded-xl text-xs text-[#20232A] hover:bg-[#F8F5EF]"
                 >
@@ -888,11 +857,11 @@ export default function Home() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingContribution}
-                  className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition disabled:opacity-50 flex items-center gap-1.5"
+                  disabled={reserving}
+                  className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
                 >
-                  {submittingContribution && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Confirm Contribution
+                  {reserving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {selectedItem.is_group_gift ? "Confirm Contribution" : "Mark as Purchased"}
                 </button>
               </div>
             </form>

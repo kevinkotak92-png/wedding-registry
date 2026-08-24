@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   Plus,
@@ -17,6 +17,7 @@ import {
   ClipboardList,
   Heart,
   Copy,
+  Mail,
 } from "lucide-react";
 
 interface Item {
@@ -52,7 +53,7 @@ export default function Home() {
   const [scraping, setScraping] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Admin Mode
+  // Discreet Admin Mode
   const [isAdmin, setIsAdmin] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [showReservationsModal, setShowReservationsModal] = useState(false);
@@ -99,7 +100,7 @@ export default function Home() {
               )
             );
           } else if (payload.eventType === "DELETE") {
-            setItems((prev) => prev.filter((item) => item.id === payload.old.id));
+            setItems((prev) => prev.filter((item) => item.id !== payload.old.id));
           }
         }
       )
@@ -278,31 +279,31 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-stone-50 text-stone-900 pb-24 font-sans">
-      {/* Top Header */}
-      <header className="border-b border-stone-200 bg-white/80 backdrop-blur-md sticky top-0 z-10 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-amber-600" />
-          <h1 className="font-serif text-xl tracking-wide font-medium text-stone-800">
-            Our Wedding Registry
-          </h1>
-        </div>
+    <main className="min-h-screen bg-stone-50 text-stone-900 pb-20 font-sans flex flex-col justify-between">
+      <div>
+        {/* Top Header */}
+        <header className="border-b border-stone-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-10 px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-amber-600" />
+            <h1 className="font-serif text-xl tracking-wide font-medium text-stone-800">
+              Our Wedding Registry
+            </h1>
+          </div>
 
-        <div className="flex items-center gap-3">
           {isAdmin ? (
-            <>
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => {
                   fetchReservations();
                   setShowReservationsModal(true);
                 }}
-                className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-full transition shadow-sm"
+                className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white text-xs px-3.5 py-2 rounded-full transition shadow-sm font-medium"
               >
                 <ClipboardList className="w-4 h-4" /> Guest Activity ({reservations.length})
               </button>
               <button
                 onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-full transition"
+                className="flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs px-3.5 py-2 rounded-full transition font-medium"
               >
                 <Plus className="w-4 h-4" /> Add Item
               </button>
@@ -312,173 +313,181 @@ export default function Home() {
               >
                 Exit
               </button>
-            </>
+            </div>
           ) : (
-            <button
-              onClick={() => setShowPinModal(true)}
-              className="flex items-center gap-1 text-xs text-stone-500 hover:text-stone-800 border border-stone-200 rounded-full px-3 py-1.5 transition"
-            >
-              <Lock className="w-3.5 h-3.5" /> Couple Login
-            </button>
+            <div className="text-xs font-serif italic text-stone-400">
+              With Love & Gratitude
+            </div>
           )}
+        </header>
+
+        {/* Intro Hero */}
+        <div className="max-w-3xl mx-auto text-center px-6 pt-12 pb-8">
+          <h2 className="text-3xl sm:text-4xl font-serif text-stone-800 font-normal">
+            Celebrate With Us
+          </h2>
+          <p className="mt-3 text-stone-600 max-w-lg mx-auto leading-relaxed text-sm sm:text-base">
+            Your presence, love, and blessings mean everything to us. As we start our new life together, we have curated a few meaningful items and group funds below.
+          </p>
         </div>
-      </header>
 
-      {/* Intro Section */}
-      <div className="max-w-4xl mx-auto text-center px-6 pt-12 pb-8">
-        <h2 className="text-3xl sm:text-4xl font-serif text-stone-800 font-normal">
-          Celebrate With Us
-        </h2>
-        <p className="mt-3 text-stone-600 max-w-lg mx-auto leading-relaxed text-sm sm:text-base">
-          Your presence is our greatest gift. If you wish to help us settle into our new journey together, feel free to browse our registry and group funds below.
-        </p>
-      </div>
-
-      {/* Items Grid */}
-      <div className="max-w-6xl mx-auto px-6">
-        {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-stone-400" />
-          </div>
-        ) : items.length === 0 ? (
-          <div className="text-center py-20 border-2 border-dashed border-stone-200 rounded-2xl bg-white/50 p-8">
-            <Gift className="w-12 h-12 text-stone-300 mx-auto mb-3" />
-            <p className="text-stone-600 font-medium">Your registry is empty right now.</p>
-            <p className="text-stone-400 text-sm mt-1">Log in as Couple above to start adding gifts!</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-            {items.map((item) => {
-              const locked = isItemLocked(item);
-              const percentFunded = item.is_group_gift
-                ? Math.min(
-                    100,
-                    Math.round(
-                      ((item.collected_amount || 0) / (item.target_amount || 1)) * 100
+        {/* Registry Items Grid */}
+        <div className="max-w-6xl mx-auto px-6">
+          {loading ? (
+            <div className="flex justify-center py-20">
+              <Loader2 className="w-8 h-8 animate-spin text-stone-400" />
+            </div>
+          ) : items.length === 0 ? (
+            <div className="text-center py-20 border-2 border-dashed border-stone-200 rounded-2xl bg-white/60 p-8">
+              <Gift className="w-12 h-12 text-stone-300 mx-auto mb-3" />
+              <p className="text-stone-600 font-medium">No items in the registry yet.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+              {items.map((item) => {
+                const locked = isItemLocked(item);
+                const percentFunded = item.is_group_gift
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        ((item.collected_amount || 0) / (item.target_amount || 1)) * 100
+                      )
                     )
-                  )
-                : 0;
+                  : 0;
 
-              return (
-                <div
-                  key={item.id}
-                  className={`bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm flex flex-col justify-between transition hover:shadow-md ${
-                    item.is_purchased ? "opacity-60 bg-stone-100" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="h-52 bg-stone-100 relative overflow-hidden flex items-center justify-center">
-                      {item.image_url ? (
-                        <img
-                          src={item.image_url}
-                          alt={item.title}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Gift className="w-10 h-10 text-stone-300" />
-                      )}
+                return (
+                  <div
+                    key={item.id}
+                    className={`bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm flex flex-col justify-between transition hover:shadow-md ${
+                      item.is_purchased ? "opacity-60 bg-stone-100" : ""
+                    }`}
+                  >
+                    <div>
+                      <div className="h-52 bg-stone-100 relative overflow-hidden flex items-center justify-center">
+                        {item.image_url ? (
+                          <img
+                            src={item.image_url}
+                            alt={item.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Gift className="w-10 h-10 text-stone-300" />
+                        )}
 
-                      {/* Admin Delete Button */}
-                      {isAdmin && (
+                        {/* Admin Delete Button */}
+                        {isAdmin && (
+                          <button
+                            onClick={() => handleDeleteItem(item.id)}
+                            className="absolute top-3 left-3 bg-red-600 hover:bg-red-700 text-white p-2 rounded-full shadow transition"
+                            title="Delete Item"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {/* Badges */}
+                        {item.is_purchased && (
+                          <span className="absolute top-3 right-3 bg-emerald-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
+                            <Check className="w-3 h-3" /> Gifted
+                          </span>
+                        )}
+                        {!item.is_purchased && locked && (
+                          <span className="absolute top-3 right-3 bg-amber-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
+                            <Clock className="w-3 h-3" /> In a cart
+                          </span>
+                        )}
+                        {item.is_group_gift && !item.is_purchased && (
+                          <span className={`absolute top-3 ${isAdmin ? "left-12" : "left-3"} bg-indigo-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm`}>
+                            <Users className="w-3 h-3" /> Group Gift
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="p-5">
+                        <span className="text-xs uppercase tracking-wider font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                          {item.category}
+                        </span>
+                        <h3 className="font-medium text-stone-800 text-base mt-2 line-clamp-2">
+                          {item.title}
+                        </h3>
+
+                        {/* Group Gift Progress */}
+                        {item.is_group_gift ? (
+                          <div className="mt-3">
+                            <div className="flex justify-between text-xs font-medium text-stone-600 mb-1">
+                              <span>₹{(item.collected_amount || 0).toLocaleString("en-IN")} raised</span>
+                              <span>₹{(item.target_amount || 0).toLocaleString("en-IN")} target</span>
+                            </div>
+                            <div className="w-full bg-stone-100 rounded-full h-2 overflow-hidden">
+                              <div
+                                className="bg-indigo-600 h-2 rounded-full transition-all duration-500"
+                                style={{ width: `${percentFunded}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : item.price ? (
+                          <p className="text-lg font-semibold text-stone-900 mt-2">
+                            ₹{item.price.toLocaleString("en-IN")}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="p-5 pt-0">
+                      {item.is_purchased ? (
                         <button
-                          onClick={() => handleDeleteItem(item.id)}
-                          className="absolute top-3 left-3 bg-red-600 hover:bg-red-700 text-white p-2 rounded-full shadow transition"
-                          title="Delete Item"
+                          disabled
+                          className="w-full bg-stone-200 text-stone-500 py-2.5 rounded-xl text-sm font-medium cursor-not-allowed"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Already Gifted
+                        </button>
+                      ) : item.is_group_gift ? (
+                        <button
+                          onClick={() => handleOpenReserveModal(item)}
+                          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-center gap-1.5"
+                        >
+                          <Users className="w-4 h-4" /> Contribute Any Amount
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleOpenReserveModal(item)}
+                          disabled={locked}
+                          className={`w-full py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-center gap-1.5 ${
+                            locked
+                              ? "bg-amber-100 text-amber-800 cursor-not-allowed"
+                              : "bg-stone-900 hover:bg-stone-800 text-white"
+                          }`}
+                        >
+                          {locked ? "In Someone's Cart" : "Gift This Item"}
                         </button>
                       )}
-
-                      {/* Badges */}
-                      {item.is_purchased && (
-                        <span className="absolute top-3 right-3 bg-emerald-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                          <Check className="w-3 h-3" /> Fully Funded
-                        </span>
-                      )}
-                      {!item.is_purchased && locked && (
-                        <span className="absolute top-3 right-3 bg-amber-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                          <Clock className="w-3 h-3" /> In a guest cart
-                        </span>
-                      )}
-                      {item.is_group_gift && !item.is_purchased && (
-                        <span className={`absolute top-3 ${isAdmin ? "left-12" : "left-3"} bg-indigo-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm`}>
-                          <Users className="w-3 h-3" /> Group Gift
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="p-5">
-                      <span className="text-xs uppercase tracking-wider font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                        {item.category}
-                      </span>
-                      <h3 className="font-medium text-stone-800 text-base mt-2 line-clamp-2">
-                        {item.title}
-                      </h3>
-
-                      {/* Group Gift Progress Bar */}
-                      {item.is_group_gift ? (
-                        <div className="mt-3">
-                          <div className="flex justify-between text-xs font-medium text-stone-600 mb-1">
-                            <span>₹{(item.collected_amount || 0).toLocaleString("en-IN")} raised</span>
-                            <span>₹{(item.target_amount || 0).toLocaleString("en-IN")} target</span>
-                          </div>
-                          <div className="w-full bg-stone-100 rounded-full h-2 overflow-hidden">
-                            <div
-                              className="bg-indigo-600 h-2 rounded-full transition-all duration-500"
-                              style={{ width: `${percentFunded}%` }}
-                            />
-                          </div>
-                        </div>
-                      ) : item.price ? (
-                        <p className="text-lg font-semibold text-stone-900 mt-2">
-                          ₹{item.price.toLocaleString("en-IN")}
-                        </p>
-                      ) : null}
                     </div>
                   </div>
-
-                  <div className="p-5 pt-0">
-                    {item.is_purchased ? (
-                      <button
-                        disabled
-                        className="w-full bg-stone-200 text-stone-500 py-2.5 rounded-xl text-sm font-medium cursor-not-allowed"
-                      >
-                        Already Gifted
-                      </button>
-                    ) : item.is_group_gift ? (
-                      <button
-                        onClick={() => handleOpenReserveModal(item)}
-                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-center gap-1.5"
-                      >
-                        <Users className="w-4 h-4" /> Contribute Any Amount
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleOpenReserveModal(item)}
-                        disabled={locked}
-                        className={`w-full py-2.5 rounded-xl text-sm font-medium transition flex items-center justify-center gap-1.5 ${
-                          locked
-                            ? "bg-amber-100 text-amber-800 cursor-not-allowed"
-                            : "bg-stone-900 hover:bg-stone-800 text-white"
-                        }`}
-                      >
-                        {locked ? "In Someone's Cart" : "Gift This Item"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* Discreet Footer Lock for Couple Login */}
+      <footer className="max-w-6xl mx-auto w-full px-6 pt-16 pb-6 text-center text-xs text-stone-400 flex items-center justify-between border-t border-stone-200/60 mt-16">
+        <span>Made with love for our wedding day</span>
+        <button
+          onClick={() => setShowPinModal(true)}
+          className="text-stone-300 hover:text-stone-600 transition p-1"
+          title="Admin"
+        >
+          <Lock className="w-3.5 h-3.5 opacity-50 hover:opacity-100" />
+        </button>
+      </footer>
 
       {/* PIN AUTH MODAL */}
       {showPinModal && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-xs w-full p-6 shadow-xl text-center">
             <h3 className="text-lg font-serif font-medium text-stone-900">Couple Access</h3>
-            <p className="text-xs text-stone-500 mt-1">Enter your 4-digit PIN to manage items</p>
+            <p className="text-xs text-stone-500 mt-1">Enter 4-digit PIN to manage items</p>
             <input
               type="password"
               maxLength={6}
@@ -519,7 +528,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* ADMIN GUEST CONTRIBUTIONS MODAL */}
+      {/* GUEST ACTIVITY MODAL */}
       {showReservationsModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl max-h-[85vh] flex flex-col">
@@ -529,7 +538,7 @@ export default function Home() {
                   <Heart className="w-5 h-5 text-rose-500 fill-rose-500" /> Guest Contributions & Wishes
                 </h3>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  See who gifted what, their contribution amount, and their wedding messages.
+                  Complete list of guest contributions, contact emails, and blessings.
                 </p>
               </div>
               <button
@@ -540,10 +549,10 @@ export default function Home() {
               </button>
             </div>
 
-            <div className="overflow-y-auto mt-4 space-y-3 flex-1 pr-1">
+            <div className="overflow-y-auto mt-4 space-y-3.5 flex-1 pr-1">
               {reservations.length === 0 ? (
                 <div className="text-center py-12 text-stone-400 text-sm">
-                  No guest contributions recorded yet.
+                  No guest contributions or wishes recorded yet.
                 </div>
               ) : (
                 reservations.map((r) => {
@@ -551,29 +560,32 @@ export default function Home() {
                   return (
                     <div
                       key={r.id}
-                      className="p-4 rounded-xl border border-stone-200 bg-stone-50 flex flex-col gap-2"
+                      className="p-4 rounded-xl border border-stone-200/90 bg-stone-50/70 flex flex-col gap-2.5 shadow-sm"
                     >
                       <div className="flex justify-between items-start">
                         <div>
                           <div className="font-semibold text-stone-900 text-sm">{r.guest_name}</div>
                           {r.guest_email && (
-                            <div className="text-xs text-stone-400">{r.guest_email}</div>
+                            <div className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
+                              <Mail className="w-3 h-3 text-stone-400" /> {r.guest_email}
+                            </div>
                           )}
                         </div>
                         <div className="text-right">
                           {r.contribution_amount ? (
-                            <span className="font-semibold text-indigo-700 text-sm bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full">
+                            <span className="font-semibold text-indigo-700 text-xs sm:text-sm bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full">
                               ₹{r.contribution_amount.toLocaleString("en-IN")}
                             </span>
                           ) : (
                             <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 font-semibold px-2.5 py-1 rounded-full">
-                              Full Gift Purchased
+                              Full Item Gifted
                             </span>
                           )}
                           <div className="text-[10px] text-stone-400 mt-1">
                             {new Date(r.created_at).toLocaleDateString("en-IN", {
                               day: "numeric",
                               month: "short",
+                              year: "numeric",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}
@@ -581,14 +593,30 @@ export default function Home() {
                         </div>
                       </div>
 
-                      <div className="text-xs text-stone-600 bg-white p-2.5 rounded-lg border border-stone-200/60">
-                        <span className="font-medium text-stone-700">Item: </span>
-                        {matchedItem ? matchedItem.title : "Registry Gift"}
+                      <div className="text-xs text-stone-700 bg-white p-2.5 rounded-lg border border-stone-200/70 flex items-center justify-between">
+                        <span>
+                          <span className="font-medium text-stone-500">Item: </span>
+                          <span className="font-semibold">{matchedItem ? matchedItem.title : "Registry Gift"}</span>
+                        </span>
+                        {matchedItem?.product_url && (
+                          <a
+                            href={matchedItem.product_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-stone-400 hover:text-stone-700"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                       </div>
 
-                      {r.guest_message && (
-                        <div className="text-xs italic text-stone-700 bg-amber-50/60 p-2.5 rounded-lg border border-amber-100/60">
+                      {r.guest_message ? (
+                        <div className="text-xs italic text-stone-700 bg-amber-50/70 p-3 rounded-lg border border-amber-200/50">
                           "{r.guest_message}"
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-stone-400 italic">
+                          No written message attached.
                         </div>
                       )}
                     </div>
@@ -735,7 +763,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* GUEST CONTRIBUTION & RESERVATION MODAL */}
+      {/* GUEST CONTRIBUTION MODAL */}
       {selectedItem && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
@@ -771,7 +799,7 @@ export default function Home() {
                   </button>
                 </div>
                 <p className="text-[11px] text-indigo-700">
-                  Send your contribution via UPI, then confirm your details below!
+                  Send your contribution via UPI, then confirm your details and wishes below!
                 </p>
               </div>
             ) : (
@@ -818,7 +846,7 @@ export default function Home() {
 
               <div>
                 <label className="block text-xs font-medium text-stone-600 mb-1">
-                  Your Email (Optional)
+                  Your Email (for our Thank You note)
                 </label>
                 <input
                   type="email"
@@ -831,11 +859,11 @@ export default function Home() {
 
               <div>
                 <label className="block text-xs font-medium text-stone-600 mb-1">
-                  Wedding Message (Optional)
+                  Wedding Message & Blessings
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Wishing you both a lifetime of love and laughter!"
+                  placeholder="Wishing you both a lifetime of love and joy!"
                   value={guestMessage}
                   onChange={(e) => setGuestMessage(e.target.value)}
                   className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"

@@ -10,7 +10,6 @@ import {
   Loader2,
   Sparkles,
   Users,
-  Clock,
   QrCode,
   Lock,
   Trash2,
@@ -18,9 +17,8 @@ import {
   Heart,
   Copy,
   Mail,
-  ArrowRight,
-  ShieldCheck,
-  HelpCircle,
+  Send,
+  CheckCircle2,
 } from "lucide-react";
 
 interface Item {
@@ -41,7 +39,7 @@ interface Item {
 
 interface Reservation {
   id: string;
-  item_id: string;
+  item_id: string | null;
   guest_name: string;
   guest_email: string | null;
   guest_message: string | null;
@@ -56,7 +54,7 @@ export default function Home() {
   const [scraping, setScraping] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Discreet Admin Mode
+  // Discreet Couple Admin Mode
   const [isAdmin, setIsAdmin] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [showReservationsModal, setShowReservationsModal] = useState(false);
@@ -76,20 +74,29 @@ export default function Home() {
   const [category, setCategory] = useState("Home & Living");
   const [isGroupGift, setIsGroupGift] = useState(false);
 
-  // Guest Reservation Modal state
-  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
-  const [guestName, setGuestName] = useState("");
-  const [guestEmail, setGuestEmail] = useState("");
-  const [guestMessage, setGuestMessage] = useState("");
-  const [contributionAmount, setContributionAmount] = useState("");
-  const [reserving, setReserving] = useState(false);
+  // Group Contribution Modal state
+  const [selectedGroupItem, setSelectedGroupItem] = useState<Item | null>(null);
+  const [groupContributorName, setGroupContributorName] = useState("");
+  const [groupContributionAmount, setGroupContributionAmount] = useState("");
+  const [submittingContribution, setSubmittingContribution] = useState(false);
+
+  // Mark as Purchased Confirmation Modal
+  const [purchasingItem, setPurchasingItem] = useState<Item | null>(null);
+  const [buyerName, setBuyerName] = useState("");
+  const [submittingPurchase, setSubmittingPurchase] = useState(false);
+
+  // Standalone Wedding Wishes Form state
+  const [wishName, setWishName] = useState("");
+  const [wishMessage, setWishMessage] = useState("");
+  const [submittingWish, setSubmittingWish] = useState(false);
+  const [wishSubmitted, setWishSubmitted] = useState(false);
 
   useEffect(() => {
     fetchItems();
     fetchReservations();
 
     const channel = supabase
-      .channel("realtime-items")
+      .channel("realtime-registry-updates")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "items" },
@@ -150,7 +157,7 @@ export default function Home() {
       if (data.image) setImageUrl(data.image);
       if (data.price) setPrice(data.price.toString());
     } catch {
-      alert("Could not automatically retrieve details. Please fill them manually below!");
+      alert("Could not automatically retrieve details. Please fill them manually below.");
     } finally {
       setScraping(false);
     }
@@ -187,91 +194,104 @@ export default function Home() {
       setShowAddModal(false);
       fetchItems();
     } else {
-      alert("Error saving gift: " + error.message);
+      alert("Error saving item: " + error.message);
     }
     setSaving(false);
   }
 
   async function handleDeleteItem(id: string) {
-    if (!confirm("Are you sure you want to remove this item?")) return;
+    if (!confirm("Are you sure you want to remove this gift from the registry?")) return;
     const { error } = await supabase.from("items").delete().eq("id", id);
     if (!error) setItems((prev) => prev.filter((item) => item.id !== id));
   }
 
-  function isItemLocked(item: Item): boolean {
-    if (!item.reserved_until) return false;
-    return new Date(item.reserved_until).getTime() > Date.now();
-  }
-
-  async function handleOpenReserveModal(item: Item) {
-    setSelectedItem(item);
-    if (!item.is_group_gift) {
-      const lockTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-      await supabase
-        .from("items")
-        .update({ reserved_until: lockTime })
-        .eq("id", item.id);
-    }
-  }
-
-  async function handleCancelModal() {
-    if (selectedItem && !selectedItem.is_group_gift && !selectedItem.is_purchased) {
-      await supabase
-        .from("items")
-        .update({ reserved_until: null })
-        .eq("id", selectedItem.id);
-    }
-    setSelectedItem(null);
-    setGuestName("");
-    setGuestEmail("");
-    setGuestMessage("");
-    setContributionAmount("");
-  }
-
-  async function handleReserveSubmit(e: React.FormEvent) {
+  // Handle Mark as Purchased
+  async function handleConfirmPurchase(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedItem || !guestName) return;
-    setReserving(true);
+    if (!purchasingItem) return;
+    setSubmittingPurchase(true);
 
-    const amount = contributionAmount ? parseFloat(contributionAmount) : null;
+    // Record purchaser info in reservations table
+    await supabase.from("reservations").insert([
+      {
+        item_id: purchasingItem.id,
+        guest_name: buyerName.trim() || "A Wedding Guest",
+        guest_email: null,
+        guest_message: null,
+        contribution_amount: purchasingItem.price,
+      },
+    ]);
+
+    // Update item status to purchased
+    await supabase
+      .from("items")
+      .update({ is_purchased: true })
+      .eq("id", purchasingItem.id);
+
+    setSubmittingPurchase(false);
+    setPurchasingItem(null);
+    setBuyerName("");
+    fetchItems();
+    fetchReservations();
+  }
+
+  // Handle Group Fund Contribution
+  async function handleConfirmGroupContribution(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedGroupItem || !groupContributionAmount) return;
+    setSubmittingContribution(true);
+
+    const amount = parseFloat(groupContributionAmount);
 
     await supabase.from("reservations").insert([
       {
-        item_id: selectedItem.id,
-        guest_name: guestName,
-        guest_email: guestEmail || null,
-        guest_message: guestMessage || null,
+        item_id: selectedGroupItem.id,
+        guest_name: groupContributorName.trim() || "A Wedding Guest",
+        guest_email: null,
+        guest_message: null,
         contribution_amount: amount,
       },
     ]);
 
-    if (selectedItem.is_group_gift && amount) {
-      const newCollected = (selectedItem.collected_amount || 0) + amount;
-      const isFullyFunded = newCollected >= selectedItem.target_amount;
-      await supabase
-        .from("items")
-        .update({
-          collected_amount: newCollected,
-          is_purchased: isFullyFunded,
-        })
-        .eq("id", selectedItem.id);
-    } else {
-      await supabase
-        .from("items")
-        .update({
-          is_purchased: true,
-          reserved_until: null,
-        })
-        .eq("id", selectedItem.id);
-    }
+    const newCollected = (selectedGroupItem.collected_amount || 0) + amount;
+    const isFullyFunded = newCollected >= selectedGroupItem.target_amount;
 
-    setReserving(false);
-    setSelectedItem(null);
-    setGuestName("");
-    setGuestEmail("");
-    setGuestMessage("");
-    setContributionAmount("");
+    await supabase
+      .from("items")
+      .update({
+        collected_amount: newCollected,
+        is_purchased: isFullyFunded,
+      })
+      .eq("id", selectedGroupItem.id);
+
+    setSubmittingContribution(false);
+    setSelectedGroupItem(null);
+    setGroupContributorName("");
+    setGroupContributionAmount("");
     fetchItems();
+    fetchReservations();
+  }
+
+  // Handle Standalone Wedding Wish Submission
+  async function handleSendWish(e: React.FormEvent) {
+    e.preventDefault();
+    if (!wishName.trim() || !wishMessage.trim()) return;
+    setSubmittingWish(true);
+
+    await supabase.from("reservations").insert([
+      {
+        item_id: null,
+        guest_name: wishName.trim(),
+        guest_email: null,
+        guest_message: wishMessage.trim(),
+        contribution_amount: null,
+      },
+    ]);
+
+    setSubmittingWish(false);
+    setWishSubmitted(true);
+    setWishName("");
+    setWishMessage("");
     fetchReservations();
   }
 
@@ -282,25 +302,27 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-[#FBF5F3] text-[#332629] font-serif antialiased selection:bg-[#C99A9D]/30 selection:text-[#8E4B55]">
-      {/* Top Floating Couple Navigation (Hidden unless unlocked) */}
+    <main className="min-h-screen bg-[#F8F5EF] text-[#20232A] font-sans antialiased selection:bg-[#E4D6B8] selection:text-[#17253A]">
+      {/* Floating Couple Mode Bar (Admin only) */}
       {isAdmin && (
-        <div className="fixed top-4 right-4 z-50 bg-[#332629]/90 text-white backdrop-blur-md px-4 py-2 rounded-full shadow-lg flex items-center gap-3 border border-[#B99A72]/30 font-sans text-xs">
-          <span className="flex items-center gap-1 text-[#B99A72] font-medium">
-            <ShieldCheck className="w-3.5 h-3.5" /> Couple Mode
+        <div className="fixed top-4 right-4 z-50 bg-[#17253A] text-[#F8F5EF] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-3 border border-[#C7A96B]/40 text-xs">
+          <span className="flex items-center gap-1.5 text-[#C7A96B] font-medium tracking-wide">
+            <Lock className="w-3.5 h-3.5" /> Couple Mode
           </span>
+          <div className="h-3 w-[1px] bg-[#C7A96B]/40" />
           <button
             onClick={() => {
               fetchReservations();
               setShowReservationsModal(true);
             }}
-            className="hover:text-[#C99A9D] transition flex items-center gap-1 font-medium"
+            className="hover:text-[#C7A96B] transition flex items-center gap-1.5 font-medium"
           >
             <ClipboardList className="w-3.5 h-3.5" /> Activity ({reservations.length})
           </button>
+          <div className="h-3 w-[1px] bg-[#C7A96B]/40" />
           <button
             onClick={() => setShowAddModal(true)}
-            className="hover:text-[#C99A9D] transition flex items-center gap-1 font-medium"
+            className="hover:text-[#C7A96B] transition flex items-center gap-1.5 font-medium"
           >
             <Plus className="w-3.5 h-3.5" /> Add Gift
           </button>
@@ -314,96 +336,96 @@ export default function Home() {
       )}
 
       {/* SECTION 1: Personal Hero */}
-      <header className="relative pt-24 pb-20 px-6 text-center overflow-hidden border-b border-[#C99A9D]/30">
+      <header className="relative pt-24 pb-20 px-6 text-center overflow-hidden border-b border-[#E4D6B8]/70 bg-[#F8F5EF]">
         <div className="max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center justify-center gap-2 text-xs uppercase tracking-[0.3em] text-[#8E4B55] font-sans font-semibold">
-            <Sparkles className="w-3.5 h-3.5 text-[#B99A72]" /> Wedding Registry & Blessings
+          <div className="inline-flex items-center justify-center gap-2 text-xs uppercase tracking-[0.25em] text-[#C7A96B] font-medium">
+            <Sparkles className="w-3.5 h-3.5 text-[#C7A96B]" /> Wedding Celebration & Registry
           </div>
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-light tracking-tight text-[#332629] font-serif">
-            Kevin <span className="italic text-[#8E4B55] font-normal">&</span> Abigail
+          <h1 className="text-4xl sm:text-6xl md:text-7xl font-light tracking-tight text-[#17253A] font-serif">
+            Kevin <span className="text-[#C7A96B] italic font-normal">&</span> Abigail
           </h1>
-          <p className="text-base sm:text-lg text-[#8E4B55] italic font-serif max-w-md mx-auto pt-1">
+          <p className="text-base sm:text-lg text-[#17253A]/80 italic font-serif max-w-md mx-auto pt-1">
             Beginning our forever together
           </p>
-          <div className="w-16 h-[1px] bg-[#B99A72]/60 mx-auto mt-6" />
+          <div className="w-16 h-[1px] bg-[#C7A96B] mx-auto mt-6" />
         </div>
       </header>
 
-      {/* SECTION 2: Welcome / Personal Note */}
+      {/* SECTION 2: Personal Note */}
       <section className="max-w-2xl mx-auto px-6 py-16 text-center space-y-6">
-        <h2 className="text-2xl sm:text-3xl font-light text-[#8E4B55] italic">
+        <h2 className="text-2xl sm:text-3xl font-light text-[#17253A] font-serif italic">
           A Little Note From Us
         </h2>
-        <div className="space-y-4 text-sm sm:text-base leading-relaxed text-[#332629]/90 font-sans font-normal">
+        <div className="space-y-4 text-sm sm:text-base leading-relaxed text-[#20232A]/85">
           <p>
-            Having you celebrate our wedding with us means more than we can put into words. Your presence, your love, your prayers, and the memories we will create together are already more than enough of a gift to us.
+            Having you celebrate our wedding with us means more than we can put into words. Your presence, your love, your prayers, and the memories we will make together are already more than enough of a gift to us.
           </p>
           <p>
-            We have put together this registry simply because some of you have kindly asked what we might need as we begin building our home and life together.
+            We have put together this registry simply because some of you may still want to give us something as we begin building our home and life together. If that is you, we have listed a few things that we would genuinely love and use.
           </p>
-          <p className="font-medium text-[#8E4B55] italic font-serif text-base sm:text-lg pt-2">
-            There is absolutely no expectation to gift us anything. Please do not feel obligated in any way — having you with us on our wedding day is everything.
+          <p className="font-medium text-[#17253A] font-serif italic text-base sm:text-lg pt-2">
+            There is absolutely no expectation to give us anything. Please do not feel obligated. Being there with us on our wedding day is more than enough.
           </p>
         </div>
       </section>
 
       {/* SECTION 3: Why the Registry Exists */}
-      <section className="bg-white/50 border-y border-[#C99A9D]/20 py-14 px-6">
-        <div className="max-w-2xl mx-auto text-center space-y-3 font-sans">
-          <h3 className="text-xs uppercase tracking-[0.25em] text-[#8E4B55] font-semibold">
+      <section className="bg-white/60 border-y border-[#E4D6B8]/70 py-14 px-6">
+        <div className="max-w-2xl mx-auto text-center space-y-3">
+          <h3 className="text-xs uppercase tracking-[0.25em] text-[#C7A96B] font-semibold">
             Our Intentions
           </h3>
-          <h4 className="text-2xl sm:text-3xl font-serif font-light text-[#332629]">
+          <h4 className="text-2xl sm:text-3xl font-serif font-light text-[#17253A]">
             If You Would Like to Give Us Something
           </h4>
-          <p className="text-sm sm:text-base text-[#332629]/80 leading-relaxed pt-2">
-            Rather than having you wonder what we might need, we have gathered a small collection of items and experiences that we have chosen with care — things that will help us build our new home or create lasting memories as newlyweds.
+          <p className="text-sm sm:text-base text-[#20232A]/80 leading-relaxed pt-2">
+            We know that some of you may still want to give us a gift as we begin this new chapter together, and we are incredibly grateful for that. Rather than having you wonder what we might need, we have put together a small collection of things that we have chosen because they are meaningful, useful, or things we would genuinely love to have in our home.
+          </p>
+          <p className="text-xs sm:text-sm text-[#17253A]/70 italic pt-1">
+            There is no obligation at all. This is simply here for anyone who would like to give us something.
           </p>
         </div>
       </section>
 
-      {/* SECTION 4: How the Registry Works (Preventing Duplicate Gifts) */}
+      {/* SECTION 4: How It Works */}
       <section className="max-w-4xl mx-auto px-6 py-16">
-        <div className="text-center space-y-2 mb-10 font-sans">
-          <div className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-[#B99A72] font-semibold">
-            <HelpCircle className="w-3.5 h-3.5" /> Thoughtful Gifting
-          </div>
-          <h3 className="text-2xl sm:text-3xl font-serif text-[#332629] font-light">
+        <div className="text-center space-y-2 mb-12">
+          <h3 className="text-2xl sm:text-3xl font-serif text-[#17253A] font-light">
             How the Registry Works
           </h3>
-          <p className="text-xs sm:text-sm text-[#332629]/70 max-w-md mx-auto">
-            To make sure things stay simple and to help us avoid duplicate gifts, please follow these three gentle steps:
+          <p className="text-xs sm:text-sm text-[#20232A]/70 max-w-md mx-auto">
+            To make things simple and avoid duplicate gifts, please follow these three steps:
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 font-sans">
-          <div className="bg-white/80 p-6 rounded-2xl border border-[#C99A9D]/30 space-y-2.5 shadow-sm text-center">
-            <div className="w-8 h-8 rounded-full bg-[#8E4B55]/10 text-[#8E4B55] font-serif font-medium flex items-center justify-center mx-auto text-sm">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="bg-white p-6 rounded-2xl border border-[#E4D6B8] space-y-2.5 shadow-sm text-center">
+            <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex items-center justify-center mx-auto text-sm">
               1
             </div>
-            <h4 className="font-semibold text-sm text-[#332629]">Choose Something You Love</h4>
-            <p className="text-xs text-[#332629]/75 leading-relaxed">
-              Browse the curated items and group contributions we’ve chosen for our new beginning.
+            <h4 className="font-semibold text-sm text-[#17253A]">Choose a Gift</h4>
+            <p className="text-xs text-[#20232A]/75 leading-relaxed">
+              Browse the things we have picked out for our new home and life together.
             </p>
           </div>
 
-          <div className="bg-white/80 p-6 rounded-2xl border border-[#C99A9D]/30 space-y-2.5 shadow-sm text-center">
-            <div className="w-8 h-8 rounded-full bg-[#8E4B55]/10 text-[#8E4B55] font-serif font-medium flex items-center justify-center mx-auto text-sm">
+          <div className="bg-white p-6 rounded-2xl border border-[#E4D6B8] space-y-2.5 shadow-sm text-center">
+            <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex items-center justify-center mx-auto text-sm">
               2
             </div>
-            <h4 className="font-semibold text-sm text-[#332629]">Contribute or Purchase</h4>
-            <p className="text-xs text-[#332629]/75 leading-relaxed">
-              Open the direct store link or transfer any custom amount toward group funds via UPI.
+            <h4 className="font-semibold text-sm text-[#17253A]">Purchase It</h4>
+            <p className="text-xs text-[#20232A]/75 leading-relaxed">
+              Follow the instructions provided for the gift you would like to give us.
             </p>
           </div>
 
-          <div className="bg-white/80 p-6 rounded-2xl border border-[#C99A9D]/30 space-y-2.5 shadow-sm text-center">
-            <div className="w-8 h-8 rounded-full bg-[#8E4B55]/10 text-[#8E4B55] font-serif font-medium flex items-center justify-center mx-auto text-sm">
+          <div className="bg-white p-6 rounded-2xl border border-[#E4D6B8] space-y-2.5 shadow-sm text-center">
+            <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex items-center justify-center mx-auto text-sm">
               3
             </div>
-            <h4 className="font-semibold text-sm text-[#332629]">Mark It as Purchased</h4>
-            <p className="text-xs text-[#332629]/75 leading-relaxed">
-              Click “Gift This Item” to reserve it and leave a wedding wish so others know it is fulfilled.
+            <h4 className="font-semibold text-sm text-[#17253A]">Mark It as Purchased</h4>
+            <p className="text-xs text-[#20232A]/75 leading-relaxed">
+              Click &quot;Mark as Purchased&quot; so other guests know it has already been taken care of.
             </p>
           </div>
         </div>
@@ -412,28 +434,27 @@ export default function Home() {
       {/* SECTION 5: Registry Catalog */}
       <section className="max-w-6xl mx-auto px-6 py-12">
         <div className="text-center space-y-2 mb-12">
-          <h3 className="text-3xl sm:text-4xl font-light font-serif text-[#332629]">
+          <h3 className="text-3xl sm:text-4xl font-light font-serif text-[#17253A]">
             A Few Things For Our New Beginning
           </h3>
-          <p className="text-sm sm:text-base text-[#8E4B55] italic font-serif">
+          <p className="text-sm sm:text-base text-[#17253A]/70 italic font-serif">
             Things we have chosen for the home and life we are building together.
           </p>
         </div>
 
         {loading ? (
           <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-[#8E4B55]" />
+            <Loader2 className="w-8 h-8 animate-spin text-[#C7A96B]" />
           </div>
         ) : items.length === 0 ? (
-          <div className="text-center py-20 border border-dashed border-[#C99A9D]/40 rounded-3xl bg-white/40 p-8 max-w-md mx-auto">
-            <Gift className="w-10 h-10 text-[#C99A9D] mx-auto mb-3" />
-            <p className="font-serif text-[#332629] text-base">Our registry collection is getting ready.</p>
-            <p className="text-xs text-[#332629]/60 font-sans mt-1">Please check back again soon!</p>
+          <div className="text-center py-20 border border-dashed border-[#E4D6B8] rounded-3xl bg-white/40 p-8 max-w-md mx-auto">
+            <Gift className="w-10 h-10 text-[#C7A96B] mx-auto mb-3" />
+            <p className="font-serif text-[#17253A] text-base">Our registry collection is getting ready.</p>
+            <p className="text-xs text-[#20232A]/60 mt-1">Please check back again soon.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
             {items.map((item) => {
-              const locked = isItemLocked(item);
               const percentFunded = item.is_group_gift
                 ? Math.min(
                     100,
@@ -446,13 +467,13 @@ export default function Home() {
               return (
                 <div
                   key={item.id}
-                  className={`bg-white rounded-3xl border border-[#C99A9D]/30 overflow-hidden shadow-sm flex flex-col justify-between transition-all duration-300 hover:shadow-md ${
-                    item.is_purchased ? "opacity-60 bg-[#FBF5F3]/80" : ""
+                  className={`bg-white rounded-3xl border border-[#E4D6B8] overflow-hidden shadow-sm flex flex-col justify-between transition-all duration-300 hover:shadow-md ${
+                    item.is_purchased ? "opacity-60 bg-[#F8F5EF]" : ""
                   }`}
                 >
                   <div>
                     {/* Item Image & Badges */}
-                    <div className="h-56 bg-[#FBF5F3] relative overflow-hidden flex items-center justify-center">
+                    <div className="h-56 bg-[#F8F5EF] relative overflow-hidden flex items-center justify-center">
                       {item.image_url ? (
                         <img
                           src={item.image_url}
@@ -460,14 +481,14 @@ export default function Home() {
                           className="w-full h-full object-cover transition duration-500 hover:scale-105"
                         />
                       ) : (
-                        <Gift className="w-12 h-12 text-[#C99A9D]/50" />
+                        <Gift className="w-12 h-12 text-[#C7A96B]/50" />
                       )}
 
                       {/* Admin Delete Action */}
                       {isAdmin && (
                         <button
                           onClick={() => handleDeleteItem(item.id)}
-                          className="absolute top-3 left-3 bg-[#8E4B55] text-white p-2 rounded-full shadow hover:bg-[#332629] transition"
+                          className="absolute top-3 left-3 bg-red-600 text-white p-2 rounded-full shadow hover:bg-red-700 transition"
                           title="Delete Item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -476,47 +497,42 @@ export default function Home() {
 
                       {/* Status Badges */}
                       {item.is_purchased && (
-                        <span className="absolute top-3 right-3 bg-[#8E4B55] text-white text-[11px] font-sans font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                          <Check className="w-3 h-3 text-[#B99A72]" /> Fulfilled
-                        </span>
-                      )}
-                      {!item.is_purchased && locked && (
-                        <span className="absolute top-3 right-3 bg-[#B99A72] text-[#332629] text-[11px] font-sans font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                          <Clock className="w-3 h-3" /> In a guest cart
+                        <span className="absolute top-3 right-3 bg-[#17253A] text-[#F8F5EF] text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm">
+                          <Check className="w-3 h-3 text-[#C7A96B]" /> Purchased
                         </span>
                       )}
                       {item.is_group_gift && !item.is_purchased && (
-                        <span className={`absolute top-3 ${isAdmin ? "left-12" : "left-3"} bg-[#332629] text-white text-[11px] font-sans font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm`}>
-                          <Users className="w-3 h-3 text-[#C99A9D]" /> Group Fund
+                        <span className={`absolute top-3 ${isAdmin ? "left-12" : "left-3"} bg-[#17253A] text-white text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm`}>
+                          <Users className="w-3 h-3 text-[#C7A96B]" /> Group Contribution
                         </span>
                       )}
                     </div>
 
                     {/* Content */}
-                    <div className="p-6 font-sans">
-                      <span className="text-[10px] uppercase tracking-widest font-semibold text-[#8E4B55] bg-[#8E4B55]/10 px-2.5 py-1 rounded-md">
+                    <div className="p-6">
+                      <span className="text-[10px] uppercase tracking-widest font-semibold text-[#C7A96B] bg-[#17253A]/5 px-2.5 py-1 rounded-md">
                         {item.category || "Wedding Gift"}
                       </span>
-                      <h3 className="font-serif text-lg text-[#332629] mt-3 line-clamp-2 leading-snug">
+                      <h3 className="font-serif text-lg text-[#17253A] mt-3 line-clamp-2 leading-snug">
                         {item.title}
                       </h3>
 
                       {/* Group Fund Progress */}
                       {item.is_group_gift ? (
-                        <div className="mt-4 pt-2 border-t border-[#C99A9D]/20">
-                          <div className="flex justify-between text-xs text-[#332629]/80 mb-1.5 font-medium">
+                        <div className="mt-4 pt-2 border-t border-[#E4D6B8]">
+                          <div className="flex justify-between text-xs text-[#20232A]/80 mb-1.5 font-medium">
                             <span>₹{(item.collected_amount || 0).toLocaleString("en-IN")} contributed</span>
                             <span>₹{(item.target_amount || 0).toLocaleString("en-IN")} goal</span>
                           </div>
-                          <div className="w-full bg-[#FBF5F3] rounded-full h-2 overflow-hidden border border-[#C99A9D]/20">
+                          <div className="w-full bg-[#F8F5EF] rounded-full h-2 overflow-hidden border border-[#E4D6B8]">
                             <div
-                              className="bg-[#8E4B55] h-2 rounded-full transition-all duration-700"
+                              className="bg-[#C7A96B] h-2 rounded-full transition-all duration-700"
                               style={{ width: `${percentFunded}%` }}
                             />
                           </div>
                         </div>
                       ) : item.price ? (
-                        <p className="text-base font-semibold text-[#8E4B55] mt-3 font-sans">
+                        <p className="text-base font-semibold text-[#17253A] mt-3">
                           ₹{item.price.toLocaleString("en-IN")}
                         </p>
                       ) : null}
@@ -524,33 +540,40 @@ export default function Home() {
                   </div>
 
                   {/* Actions */}
-                  <div className="p-6 pt-0 font-sans">
+                  <div className="p-6 pt-0 space-y-2">
                     {item.is_purchased ? (
                       <button
                         disabled
-                        className="w-full bg-[#FBF5F3] text-[#332629]/40 py-3 rounded-2xl text-xs font-medium cursor-not-allowed border border-[#C99A9D]/20"
+                        className="w-full bg-[#F8F5EF] text-[#20232A]/50 py-3 rounded-2xl text-xs font-medium cursor-not-allowed border border-[#E4D6B8]"
                       >
-                        Gift Taken • Thank You!
+                        Purchased • Thank You
                       </button>
                     ) : item.is_group_gift ? (
                       <button
-                        onClick={() => handleOpenReserveModal(item)}
-                        className="w-full bg-[#8E4B55] hover:bg-[#332629] text-white py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm"
+                        onClick={() => setSelectedGroupItem(item)}
+                        className="w-full bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C7A96B]/30"
                       >
-                        <Users className="w-3.5 h-3.5" /> Contribute Any Amount
+                        <Users className="w-3.5 h-3.5 text-[#C7A96B]" /> Contribute Any Amount
                       </button>
                     ) : (
-                      <button
-                        onClick={() => handleOpenReserveModal(item)}
-                        disabled={locked}
-                        className={`w-full py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm ${
-                          locked
-                            ? "bg-[#B99A72]/20 text-[#332629] cursor-not-allowed"
-                            : "bg-[#332629] hover:bg-[#8E4B55] text-white"
-                        }`}
-                      >
-                        {locked ? "Currently Being Reserved" : "Gift This Item"}
-                      </button>
+                      <div className="flex gap-2">
+                        {item.product_url && (
+                          <a
+                            href={item.product_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 py-3 bg-[#F8F5EF] hover:bg-[#E4D6B8]/50 text-[#17253A] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 border border-[#E4D6B8]"
+                          >
+                            Open Link <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                        <button
+                          onClick={() => setPurchasingItem(item)}
+                          className="flex-1 py-3 bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 shadow-sm"
+                        >
+                          Mark as Purchased
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -560,62 +583,273 @@ export default function Home() {
         )}
       </section>
 
-      {/* SECTION 6: Standout "Presence Is Enough" Reassurance */}
-      <section className="max-w-3xl mx-auto px-6 py-16">
-        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-[#B99A72]/40 text-center shadow-sm relative overflow-hidden space-y-4">
-          <div className="w-10 h-10 rounded-full bg-[#8E4B55]/10 text-[#8E4B55] flex items-center justify-center mx-auto mb-2">
-            <Heart className="w-5 h-5 fill-[#8E4B55]" />
+      {/* SECTION 6: Standout "Presence Is Enough" Section */}
+      <section className="bg-[#17253A] text-[#F8F5EF] py-20 px-6 my-12 border-y border-[#C7A96B]/30">
+        <div className="max-w-3xl mx-auto text-center space-y-5">
+          <div className="w-10 h-10 rounded-full bg-[#C7A96B]/20 text-[#C7A96B] flex items-center justify-center mx-auto">
+            <Heart className="w-5 h-5 fill-[#C7A96B]" />
           </div>
-          <h3 className="text-2xl sm:text-3xl font-serif text-[#332629] font-light">
-            Truly, Your Presence Is Enough
+          <h3 className="text-3xl sm:text-4xl font-serif font-light text-[#F8F5EF]">
+            Your Presence Is More Than Enough
           </h3>
-          <p className="text-sm sm:text-base text-[#332629]/85 leading-relaxed font-sans max-w-xl mx-auto">
-            Please know that there is absolutely no expectation for you to give us a gift. We mean this sincerely — celebrating with us, sharing in our joy, and having you there on our wedding day is more than enough.
+          <p className="text-sm sm:text-base text-[#F8F5EF]/90 leading-relaxed max-w-xl mx-auto">
+            More than anything, we are simply excited to celebrate this day with you. Having you there to share in our wedding, our joy, and the beginning of this new chapter means more to us than any gift could.
           </p>
-          <p className="text-xs sm:text-sm text-[#8E4B55] italic font-serif">
-            This registry is simply here as a gentle option for anyone who would genuinely like to contribute to our new journey.
+          <p className="text-xs sm:text-sm text-[#C7A96B] italic font-serif">
+            There is absolutely no expectation to give us anything. Please do not feel obligated. The registry is simply here as an option for anyone who genuinely wants to give us something.
           </p>
         </div>
       </section>
 
-      {/* SECTION 7: Closing Section & Subtle Couple Lock */}
-      <footer className="border-t border-[#C99A9D]/30 pt-16 pb-12 px-6 text-center space-y-6">
+      {/* SECTION 7: Standalone Wedding Wishes Form */}
+      <section className="max-w-2xl mx-auto px-6 py-16">
+        <div className="bg-white p-8 sm:p-10 rounded-3xl border border-[#E4D6B8] shadow-sm text-center space-y-6">
+          <div className="space-y-2">
+            <h3 className="text-2xl sm:text-3xl font-serif text-[#17253A] font-light">
+              Leave Us a Wedding Wish
+            </h3>
+            <p className="text-xs sm:text-sm text-[#20232A]/75 max-w-md mx-auto leading-relaxed">
+              Not able to give a gift? That is completely okay. We would love to hear from you anyway. Leave us a message, a wish for our marriage, or simply a few words for us to read and treasure after the wedding.
+            </p>
+          </div>
+
+          {wishSubmitted ? (
+            <div className="bg-[#F8F5EF] p-6 rounded-2xl border border-[#C7A96B]/40 space-y-2 text-center">
+              <CheckCircle2 className="w-8 h-8 text-[#C7A96B] mx-auto" />
+              <p className="font-serif text-[#17253A] font-medium text-base">Thank you!</p>
+              <p className="text-xs text-[#20232A]/80">We look forward to reading your message.</p>
+              <button
+                onClick={() => setWishSubmitted(false)}
+                className="mt-3 text-xs text-[#17253A] underline hover:text-[#C7A96B] transition"
+              >
+                Send another message
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSendWish} className="space-y-4 text-left">
+              <div>
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
+                  Your Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Uncle David or Sarah"
+                  value={wishName}
+                  onChange={(e) => setWishName(e.target.value)}
+                  className="w-full border border-[#E4D6B8] rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
+                  Wedding Wish / Message *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Wishing you a lifetime filled with laughter, love, and joy..."
+                  value={wishMessage}
+                  onChange={(e) => setWishMessage(e.target.value)}
+                  className="w-full border border-[#E4D6B8] rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingWish}
+                className="w-full bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C7A96B]/30"
+              >
+                {submittingWish ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5 text-[#C7A96B]" /> Send Wedding Wish
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+        </div>
+      </section>
+
+      {/* SECTION 8: Closing Section */}
+      <footer className="border-t border-[#E4D6B8] pt-16 pb-12 px-6 text-center space-y-6">
         <div className="max-w-md mx-auto space-y-2">
-          <h4 className="text-xl sm:text-2xl font-serif text-[#8E4B55] italic">With Love & Gratitude</h4>
-          <p className="text-xs sm:text-sm text-[#332629]/80 font-sans leading-relaxed">
-            Whether you choose something from our registry or simply show up to celebrate with us, thank you from the bottom of our hearts.
+          <h4 className="text-2xl font-serif text-[#17253A] italic font-light">Thank You</h4>
+          <p className="text-xs sm:text-sm text-[#20232A]/80 leading-relaxed">
+            Whether you choose something from our registry, leave us a message, or simply celebrate with us on the day, thank you for being part of our story. We are so grateful to have you with us as we begin this next chapter.
           </p>
-          <div className="pt-2 text-base sm:text-lg font-serif font-medium text-[#332629]">
+          <div className="pt-2 text-base sm:text-lg font-serif font-medium text-[#17253A]">
             Kevin & Abigail
           </div>
         </div>
 
-        <div className="pt-8 flex items-center justify-between max-w-5xl mx-auto text-[11px] text-[#332629]/40 font-sans border-t border-[#C99A9D]/20">
+        <div className="pt-8 flex items-center justify-between max-w-5xl mx-auto text-[11px] text-[#20232A]/40 border-t border-[#E4D6B8]">
           <span>Celebrating Kevin & Abigail</span>
-          {/* Discreet Couple Access Lock */}
+          {/* Subtle Couple Access Lock */}
           <button
             onClick={() => setShowPinModal(true)}
-            className="text-[#332629]/30 hover:text-[#8E4B55] transition p-1.5"
-            title="Couple Admin Access"
+            className="text-[#20232A]/30 hover:text-[#17253A] transition p-1.5"
+            title="Couple Access"
           >
             <Lock className="w-3.5 h-3.5" />
           </button>
         </div>
       </footer>
 
-      {/* PIN AUTH MODAL */}
+      {/* MODAL: MARK AS PURCHASED CONFIRMATION */}
+      {purchasingItem && (
+        <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8]">
+            <h3 className="text-xl font-serif text-[#17253A]">Mark as Purchased</h3>
+            <p className="text-xs text-[#20232A]/70 mt-1">{purchasingItem.title}</p>
+            <p className="text-xs text-[#20232A]/80 mt-3 leading-relaxed">
+              Once marked, other guests will see that this gift has been taken care of.
+            </p>
+
+            <form onSubmit={handleConfirmPurchase} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
+                  Your Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Aunt Sarah & Uncle Dave"
+                  value={buyerName}
+                  onChange={(e) => setBuyerName(e.target.value)}
+                  className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPurchasingItem(null);
+                    setBuyerName("");
+                  }}
+                  className="px-4 py-2 border border-[#E4D6B8] rounded-xl text-xs text-[#20232A] hover:bg-[#F8F5EF]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingPurchase}
+                  className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {submittingPurchase && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Confirm as Purchased
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: GROUP CONTRIBUTION */}
+      {selectedGroupItem && (
+        <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4D6B8]">
+            <h3 className="text-xl font-serif text-[#17253A]">Contribute to Group Gift</h3>
+            <p className="text-xs text-[#20232A]/70 mt-1">{selectedGroupItem.title}</p>
+
+            <div className="mt-4 p-3.5 bg-[#F8F5EF] border border-[#E4D6B8] rounded-2xl text-xs space-y-2">
+              <div className="flex items-center gap-2 font-medium text-[#17253A]">
+                <QrCode className="w-4 h-4 text-[#C7A96B]" /> Transfer via UPI / GPay / PhonePe:
+              </div>
+              <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#E4D6B8]">
+                <span className="font-mono text-[#17253A] font-medium select-all">
+                  {COUPLE_UPI_ID}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyUpiToClipboard}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-[#17253A] hover:text-[#C7A96B] bg-[#F8F5EF] px-2 py-1 rounded-lg border border-[#E4D6B8] transition"
+                >
+                  {copiedUpi ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" /> Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" /> Copy
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-[11px] text-[#20232A]/70 leading-relaxed">
+                Send your contribution via UPI, then record your amount below so we can update the progress.
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmGroupContribution} className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
+                  Contribution Amount (₹ INR) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  placeholder="e.g. 2000"
+                  value={groupContributionAmount}
+                  onChange={(e) => setGroupContributionAmount(e.target.value)}
+                  className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
+                  Your Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Aunt Sarah & Uncle Dave"
+                  value={groupContributorName}
+                  onChange={(e) => setGroupContributorName(e.target.value)}
+                  className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedGroupItem(null);
+                    setGroupContributorName("");
+                    setGroupContributionAmount("");
+                  }}
+                  className="px-4 py-2 border border-[#E4D6B8] rounded-xl text-xs text-[#20232A] hover:bg-[#F8F5EF]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingContribution}
+                  className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {submittingContribution && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Confirm Contribution
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: COUPLE PIN AUTH */}
       {showPinModal && (
-        <div className="fixed inset-0 bg-[#332629]/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl text-center border border-[#C99A9D]/40 font-sans">
-            <h3 className="text-lg font-serif font-medium text-[#332629]">Couple Access</h3>
-            <p className="text-xs text-[#332629]/60 mt-1">Enter your 4-digit PIN</p>
+        <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-xs w-full p-6 shadow-2xl text-center border border-[#E4D6B8]">
+            <h3 className="text-lg font-serif font-medium text-[#17253A]">Couple Access</h3>
+            <p className="text-xs text-[#20232A]/60 mt-1">Enter your 4-digit PIN</p>
             <input
               type="password"
               maxLength={6}
               placeholder="••••"
               value={enteredPin}
               onChange={(e) => setEnteredPin(e.target.value)}
-              className="w-full text-center text-xl tracking-widest border border-[#C99A9D]/50 rounded-xl px-3 py-2 my-4 focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
+              className="w-full text-center text-xl tracking-widest border border-[#E4D6B8] rounded-xl px-3 py-2 my-4 focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
             />
             <div className="flex justify-center gap-2">
               <button
@@ -624,7 +858,7 @@ export default function Home() {
                   setShowPinModal(false);
                   setEnteredPin("");
                 }}
-                className="px-3 py-1.5 border border-[#C99A9D]/50 rounded-xl text-xs text-[#332629]"
+                className="px-3 py-1.5 border border-[#E4D6B8] rounded-xl text-xs text-[#20232A]"
               >
                 Cancel
               </button>
@@ -640,7 +874,7 @@ export default function Home() {
                     alert("Incorrect PIN");
                   }
                 }}
-                className="px-4 py-1.5 bg-[#8E4B55] text-white rounded-xl text-xs font-medium hover:bg-[#332629] transition"
+                className="px-4 py-1.5 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition"
               >
                 Unlock
               </button>
@@ -649,22 +883,22 @@ export default function Home() {
         </div>
       )}
 
-      {/* COUPLE GUEST ACTIVITY & WISHES MODAL */}
+      {/* MODAL: COUPLE ACTIVITY & WISHES DASHBOARD */}
       {showReservationsModal && (
-        <div className="fixed inset-0 bg-[#332629]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl max-h-[85vh] flex flex-col font-sans border border-[#B99A72]/30">
-            <div className="flex items-center justify-between border-b border-[#C99A9D]/30 pb-4">
+        <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl max-h-[85vh] flex flex-col border border-[#E4D6B8]">
+            <div className="flex items-center justify-between border-b border-[#E4D6B8] pb-4">
               <div>
-                <h3 className="text-xl font-serif text-[#332629] flex items-center gap-2">
-                  <Heart className="w-5 h-5 text-[#8E4B55] fill-[#8E4B55]" /> Guest Activity & Wishes
+                <h3 className="text-xl font-serif text-[#17253A] flex items-center gap-2">
+                  <Heart className="w-5 h-5 text-[#C7A96B] fill-[#C7A96B]" /> Guest Activity & Wishes
                 </h3>
-                <p className="text-xs text-[#332629]/70 mt-0.5">
-                  Contributions and personal messages received from your guests.
+                <p className="text-xs text-[#20232A]/70 mt-0.5">
+                  Contributions and personal wedding wishes from guests.
                 </p>
               </div>
               <button
                 onClick={() => setShowReservationsModal(false)}
-                className="text-stone-400 hover:text-[#332629] text-base font-medium"
+                className="text-stone-400 hover:text-[#17253A] text-base font-medium"
               >
                 ✕
               </button>
@@ -672,8 +906,8 @@ export default function Home() {
 
             <div className="overflow-y-auto mt-4 space-y-3 flex-1 pr-1">
               {reservations.length === 0 ? (
-                <div className="text-center py-16 text-[#332629]/50 text-sm italic font-serif">
-                  No guest contributions or wishes recorded yet.
+                <div className="text-center py-16 text-[#20232A]/50 text-sm italic font-serif">
+                  No activity recorded yet.
                 </div>
               ) : (
                 reservations.map((r) => {
@@ -681,28 +915,28 @@ export default function Home() {
                   return (
                     <div
                       key={r.id}
-                      className="p-4 rounded-2xl border border-[#C99A9D]/30 bg-[#FBF5F3] flex flex-col gap-2 shadow-sm"
+                      className="p-4 rounded-2xl border border-[#E4D6B8] bg-[#F8F5EF] flex flex-col gap-2 shadow-sm"
                     >
                       <div className="flex justify-between items-start">
                         <div>
-                          <div className="font-semibold text-[#332629] text-sm">{r.guest_name}</div>
+                          <div className="font-semibold text-[#17253A] text-sm">{r.guest_name}</div>
                           {r.guest_email && (
-                            <div className="text-xs text-[#332629]/60 flex items-center gap-1 mt-0.5">
-                              <Mail className="w-3 h-3 text-[#8E4B55]" /> {r.guest_email}
+                            <div className="text-xs text-[#20232A]/60 flex items-center gap-1 mt-0.5">
+                              <Mail className="w-3 h-3 text-[#C7A96B]" /> {r.guest_email}
                             </div>
                           )}
                         </div>
                         <div className="text-right">
                           {r.contribution_amount ? (
-                            <span className="font-semibold text-[#8E4B55] text-xs bg-white border border-[#C99A9D]/40 px-2.5 py-1 rounded-full">
+                            <span className="font-semibold text-[#17253A] text-xs bg-white border border-[#E4D6B8] px-2.5 py-1 rounded-full">
                               ₹{r.contribution_amount.toLocaleString("en-IN")}
                             </span>
                           ) : (
-                            <span className="text-xs text-[#8E4B55] bg-white border border-[#C99A9D]/40 font-semibold px-2.5 py-1 rounded-full">
-                              Full Item
+                            <span className="text-xs text-[#C7A96B] bg-[#17253A] font-semibold px-2.5 py-1 rounded-full">
+                              Wedding Wish
                             </span>
                           )}
-                          <div className="text-[10px] text-[#332629]/40 mt-1">
+                          <div className="text-[10px] text-[#20232A]/40 mt-1">
                             {new Date(r.created_at).toLocaleDateString("en-IN", {
                               day: "numeric",
                               month: "short",
@@ -714,26 +948,18 @@ export default function Home() {
                         </div>
                       </div>
 
-                      <div className="text-xs text-[#332629] bg-white p-2.5 rounded-xl border border-[#C99A9D]/20 flex items-center justify-between">
-                        <span>
-                          <span className="text-[#332629]/60">Item: </span>
-                          <span className="font-medium">{matchedItem ? matchedItem.title : "Registry Gift"}</span>
-                        </span>
-                        {matchedItem?.product_url && (
-                          <a
-                            href={matchedItem.product_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[#8E4B55] hover:text-[#332629]"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                      </div>
+                      {matchedItem && (
+                        <div className="text-xs text-[#20232A] bg-white p-2.5 rounded-xl border border-[#E4D6B8] flex items-center justify-between">
+                          <span>
+                            <span className="text-[#20232A]/60">Gift: </span>
+                            <span className="font-medium">{matchedItem.title}</span>
+                          </span>
+                        </div>
+                      )}
 
                       {r.guest_message && (
-                        <div className="text-xs italic text-[#332629]/90 bg-[#8E4B55]/5 p-3 rounded-xl border border-[#8E4B55]/10 font-serif">
-                          "{r.guest_message}"
+                        <div className="text-xs italic text-[#20232A]/90 bg-white p-3 rounded-xl border border-[#E4D6B8] font-serif">
+                          &quot;{r.guest_message}&quot;
                         </div>
                       )}
                     </div>
@@ -742,10 +968,10 @@ export default function Home() {
               )}
             </div>
 
-            <div className="pt-4 border-t border-[#C99A9D]/30 flex justify-end">
+            <div className="pt-4 border-t border-[#E4D6B8] flex justify-end">
               <button
                 onClick={() => setShowReservationsModal(false)}
-                className="px-5 py-2 bg-[#8E4B55] text-white rounded-xl text-xs font-medium hover:bg-[#332629] transition"
+                className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition"
               >
                 Close
               </button>
@@ -754,17 +980,17 @@ export default function Home() {
         </div>
       )}
 
-      {/* ADD ITEM MODAL */}
+      {/* MODAL: ADD ITEM */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-[#332629]/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto font-sans border border-[#C99A9D]/40">
-            <h3 className="text-xl font-serif text-[#332629] mb-4">
+        <div className="fixed inset-0 bg-[#17253A]/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto border border-[#E4D6B8]">
+            <h3 className="text-xl font-serif text-[#17253A] mb-4">
               Add Gift to Registry
             </h3>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#332629]/70 mb-1">
+                <label className="block text-xs font-medium text-[#17253A] mb-1">
                   Product Link (URL)
                 </label>
                 <div className="flex gap-2">
@@ -773,13 +999,13 @@ export default function Home() {
                     placeholder="https://amazon.in/... or any store"
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
-                    className="flex-1 border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
+                    className="flex-1 border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                   />
                   <button
                     type="button"
                     onClick={handleScrape}
                     disabled={scraping || !urlInput}
-                    className="bg-[#FBF5F3] hover:bg-[#8E4B55]/10 text-[#8E4B55] text-xs px-3 py-2 rounded-xl font-medium transition disabled:opacity-50 border border-[#C99A9D]/30"
+                    className="bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] text-xs px-3 py-2 rounded-xl font-medium transition disabled:opacity-50"
                   >
                     {scraping ? <Loader2 className="w-4 h-4 animate-spin" /> : "Auto-fill"}
                   </button>
@@ -788,7 +1014,7 @@ export default function Home() {
 
               <form onSubmit={handleAddItem} className="space-y-4 pt-2">
                 <div>
-                  <label className="block text-xs font-medium text-[#332629]/70 mb-1">
+                  <label className="block text-xs font-medium text-[#17253A] mb-1">
                     Item Title
                   </label>
                   <input
@@ -796,13 +1022,13 @@ export default function Home() {
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
+                    className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#332629]/70 mb-1">
+                    <label className="block text-xs font-medium text-[#17253A] mb-1">
                       Price / Target (₹ INR)
                     </label>
                     <input
@@ -811,17 +1037,17 @@ export default function Home() {
                       placeholder="e.g. 15000"
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
-                      className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
+                      className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#332629]/70 mb-1">
+                    <label className="block text-xs font-medium text-[#17253A] mb-1">
                       Category
                     </label>
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55] bg-white"
+                      className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                     >
                       <option value="Home & Living">Home & Living</option>
                       <option value="Kitchen & Dining">Kitchen & Dining</option>
@@ -832,28 +1058,28 @@ export default function Home() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#332629]/70 mb-1">
+                  <label className="block text-xs font-medium text-[#17253A] mb-1">
                     Image Link (URL)
                   </label>
                   <input
                     type="url"
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
+                    className="w-full border border-[#E4D6B8] rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
                   />
                 </div>
 
                 {/* Group Gifting Toggle */}
-                <div className="flex items-center gap-2 p-3 bg-[#FBF5F3] border border-[#C99A9D]/30 rounded-xl">
+                <div className="flex items-center gap-2 p-3 bg-[#F8F5EF] border border-[#E4D6B8] rounded-xl">
                   <input
                     type="checkbox"
                     id="groupGiftToggle"
                     checked={isGroupGift}
                     onChange={(e) => setIsGroupGift(e.target.checked)}
-                    className="rounded border-[#C99A9D] text-[#8E4B55] focus:ring-[#8E4B55] w-4 h-4"
+                    className="rounded border-[#E4D6B8] text-[#17253A] focus:ring-[#17253A] w-4 h-4"
                   />
-                  <label htmlFor="groupGiftToggle" className="text-xs text-[#332629] font-medium cursor-pointer">
-                    Enable Group Gifting (Allows guests to pool money toward a goal)
+                  <label htmlFor="groupGiftToggle" className="text-xs text-[#17253A] font-medium cursor-pointer">
+                    Enable Group Contribution (Allows pooling toward a goal)
                   </label>
                 </div>
 
@@ -861,150 +1087,21 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setShowAddModal(false)}
-                    className="px-4 py-2 border border-[#C99A9D]/40 rounded-xl text-xs text-[#332629] hover:bg-[#FBF5F3]"
+                    className="px-4 py-2 border border-[#E4D6B8] rounded-xl text-xs text-[#20232A] hover:bg-[#F8F5EF]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 bg-[#8E4B55] text-white rounded-xl text-xs font-medium hover:bg-[#332629] transition disabled:opacity-50 flex items-center gap-1.5"
+                    className="px-5 py-2 bg-[#17253A] text-[#F8F5EF] rounded-xl text-xs font-medium hover:bg-[#17253A]/90 transition disabled:opacity-50 flex items-center gap-1.5"
                   >
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                    Save Gift
+                    Save Item
                   </button>
                 </div>
               </form>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* GUEST CONTRIBUTION & RESERVATION MODAL */}
-      {selectedItem && (
-        <div className="fixed inset-0 bg-[#332629]/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl font-sans border border-[#B99A72]/30">
-            <h3 className="text-xl font-serif text-[#332629]">
-              {selectedItem.is_group_gift ? "Contribute to Group Fund" : "Gift This Item"}
-            </h3>
-            <p className="text-[#8E4B55] text-xs font-medium mt-1">{selectedItem.title}</p>
-
-            {/* UPI or Store Direct Link */}
-            {selectedItem.is_group_gift ? (
-              <div className="mt-4 p-3.5 bg-[#FBF5F3] border border-[#C99A9D]/40 rounded-2xl text-xs text-[#332629] space-y-2">
-                <div className="flex items-center gap-2 font-medium text-[#8E4B55]">
-                  <QrCode className="w-4 h-4 text-[#8E4B55]" /> Transfer via UPI / GPay / PhonePe:
-                </div>
-                <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#C99A9D]/30">
-                  <span className="font-mono text-[#332629] font-medium select-all">
-                    {COUPLE_UPI_ID}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyUpiToClipboard}
-                    className="flex items-center gap-1 text-[11px] font-semibold text-[#8E4B55] hover:text-[#332629] bg-[#FBF5F3] px-2 py-1 rounded-lg border border-[#C99A9D]/30 transition"
-                  >
-                    {copiedUpi ? (
-                      <>
-                        <Check className="w-3 h-3 text-emerald-600" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" /> Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p className="text-[11px] text-[#332629]/70 leading-relaxed">
-                  Send your contribution directly to Kevin & Abigail, then confirm your name and blessing below!
-                </p>
-              </div>
-            ) : (
-              <a
-                href={selectedItem.product_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 flex items-center justify-center gap-2 w-full py-2.5 bg-[#FBF5F3] text-[#8E4B55] border border-[#C99A9D]/40 rounded-xl text-xs font-semibold hover:bg-[#8E4B55] hover:text-white transition"
-              >
-                Open Store Website <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-
-            <form onSubmit={handleReserveSubmit} className="mt-4 space-y-3">
-              {selectedItem.is_group_gift && (
-                <div>
-                  <label className="block text-xs font-medium text-[#332629]/70 mb-1">
-                    Your Contribution Amount (₹ INR) *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="e.g. 2500"
-                    value={contributionAmount}
-                    onChange={(e) => setContributionAmount(e.target.value)}
-                    className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-medium text-[#332629]/70 mb-1">
-                  Your Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Aunt Sarah & Uncle Dave"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#332629]/70 mb-1">
-                  Your Email (Optional, for our thank-you note)
-                </label>
-                <input
-                  type="email"
-                  placeholder="you@example.com"
-                  value={guestEmail}
-                  onChange={(e) => setGuestEmail(e.target.value)}
-                  className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#332629]/70 mb-1">
-                  Wedding Message & Blessings
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Wishing you both a lifetime of happiness and love!"
-                  value={guestMessage}
-                  onChange={(e) => setGuestMessage(e.target.value)}
-                  className="w-full border border-[#C99A9D]/40 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8E4B55]"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={handleCancelModal}
-                  className="px-4 py-2 border border-[#C99A9D]/40 rounded-xl text-xs text-[#332629] hover:bg-[#FBF5F3]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={reserving}
-                  className="px-5 py-2 bg-[#8E4B55] text-white rounded-xl text-xs font-medium hover:bg-[#332629] transition disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                >
-                  {reserving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {selectedItem.is_group_gift ? "Confirm Contribution" : "Mark as Gifted"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

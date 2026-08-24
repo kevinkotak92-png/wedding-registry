@@ -211,7 +211,6 @@ export default function Home() {
     if (!purchasingItem) return;
     setSubmittingPurchase(true);
 
-    // Record purchaser info in reservations table
     await supabase.from("reservations").insert([
       {
         item_id: purchasingItem.id,
@@ -222,7 +221,6 @@ export default function Home() {
       },
     ]);
 
-    // Update item status to purchased
     await supabase
       .from("items")
       .update({ is_purchased: true })
@@ -336,49 +334,49 @@ export default function Home() {
       )}
 
       {/* SECTION 1: Personal Hero */}
-      <header className="relative pt-24 pb-20 px-6 text-center overflow-hidden border-b border-[#E4D6B8]/70 bg-[#F8F5EF]">
-        <div className="max-w-3xl mx-auto space-y-4">
+      <header className="relative pt-24 pb-20 px-6 sm:px-12 text-center overflow-hidden border-b border-[#E4D6B8]/70 bg-[#F8F5EF]">
+        <div className="max-w-5xl mx-auto space-y-4">
           <div className="inline-flex items-center justify-center gap-2 text-xs uppercase tracking-[0.25em] text-[#C7A96B] font-medium">
             <Sparkles className="w-3.5 h-3.5 text-[#C7A96B]" /> Wedding Celebration & Registry
           </div>
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-light tracking-tight text-[#17253A] font-serif">
+          <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-light tracking-tight text-[#17253A] font-serif">
             Kevin <span className="text-[#C7A96B] italic font-normal">&</span> Abigail
           </h1>
-          <p className="text-base sm:text-lg text-[#17253A]/80 italic font-serif max-w-md mx-auto pt-1">
+          <p className="text-base sm:text-xl text-[#17253A]/80 italic font-serif max-w-lg mx-auto pt-1">
             Beginning our forever together
           </p>
-          <div className="w-16 h-[1px] bg-[#C7A96B] mx-auto mt-6" />
+          <div className="w-20 h-[1px] bg-[#C7A96B] mx-auto mt-6" />
         </div>
       </header>
 
       {/* SECTION 2: Personal Note */}
-      <section className="max-w-2xl mx-auto px-6 py-16 text-center space-y-6">
-        <h2 className="text-2xl sm:text-3xl font-light text-[#17253A] font-serif italic">
+      <section className="max-w-4xl mx-auto px-6 sm:px-12 py-16 text-center space-y-6">
+        <h2 className="text-2xl sm:text-3xl md:text-4xl font-light text-[#17253A] font-serif italic">
           A Little Note From Us
         </h2>
-        <div className="space-y-4 text-sm sm:text-base leading-relaxed text-[#20232A]/85">
+        <div className="space-y-4 text-base sm:text-lg leading-relaxed text-[#20232A]/85 max-w-3xl mx-auto">
           <p>
             Having you celebrate our wedding with us means more than we can put into words. Your presence, your love, your prayers, and the memories we will make together are already more than enough of a gift to us.
           </p>
           <p>
             We have put together this registry simply because some of you may still want to give us something as we begin building our home and life together. If that is you, we have listed a few things that we would genuinely love and use.
           </p>
-          <p className="font-medium text-[#17253A] font-serif italic text-base sm:text-lg pt-2">
+          <p className="font-medium text-[#17253A] font-serif italic text-lg sm:text-xl pt-2">
             There is absolutely no expectation to give us anything. Please do not feel obligated. Being there with us on our wedding day is more than enough.
           </p>
         </div>
       </section>
 
       {/* SECTION 3: Why the Registry Exists */}
-      <section className="bg-white/60 border-y border-[#E4D6B8]/70 py-14 px-6">
-        <div className="max-w-2xl mx-auto text-center space-y-3">
+      <section className="bg-white/60 border-y border-[#E4D6B8]/70 py-16 px-6 sm:px-12">
+        <div className="max-w-4xl mx-auto text-center space-y-3">
           <h3 className="text-xs uppercase tracking-[0.25em] text-[#C7A96B] font-semibold">
             Our Intentions
           </h3>
-          <h4 className="text-2xl sm:text-3xl font-serif font-light text-[#17253A]">
+          <h4 className="text-2xl sm:text-3xl md:text-4xl font-serif font-light text-[#17253A]">
             If You Would Like to Give Us Something
           </h4>
-          <p className="text-sm sm:text-base text-[#20232A]/80 leading-relaxed pt-2">
+          <p className="text-base sm:text-lg text-[#20232A]/80 leading-relaxed pt-2 max-w-3xl mx-auto">
             We know that some of you may still want to give us a gift as we begin this new chapter together, and we are incredibly grateful for that. Rather than having you wonder what we might need, we have put together a small collection of things that we have chosen because they are meaningful, useful, or things we would genuinely love to have in our home.
           </p>
           <p className="text-xs sm:text-sm text-[#17253A]/70 italic pt-1">
@@ -387,57 +385,144 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 4: How It Works */}
-      <section className="max-w-4xl mx-auto px-6 py-16">
-        <div className="text-center space-y-2 mb-12">
-          <h3 className="text-2xl sm:text-3xl font-serif text-[#17253A] font-light">
-            How the Registry Works
-          </h3>
-          <p className="text-xs sm:text-sm text-[#20232A]/70 max-w-md mx-auto">
-            To make things simple and avoid duplicate gifts, please follow these three steps:
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-[#E4D6B8] space-y-2.5 shadow-sm text-center">
-            <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex items-center justify-center mx-auto text-sm">
-              1
+      {/* SECTION 4: Two-Column Information Section (How It Works + Wedding Wishes) */}
+      <section className="max-w-7xl mx-auto px-6 sm:px-12 py-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* LEFT COLUMN: How the Registry Works (7 Cols on Desktop) */}
+          <div className="lg:col-span-7 bg-white p-8 sm:p-10 rounded-3xl border border-[#E4D6B8] shadow-sm space-y-6">
+            <div className="space-y-1.5 border-b border-[#E4D6B8]/60 pb-4">
+              <span className="text-[11px] uppercase tracking-widest text-[#C7A96B] font-semibold">
+                Guidance
+              </span>
+              <h3 className="text-2xl sm:text-3xl font-serif text-[#17253A] font-light">
+                How the Registry Works
+              </h3>
+              <p className="text-xs sm:text-sm text-[#20232A]/70">
+                To keep things simple and prevent duplicate gifts, please follow these steps:
+              </p>
             </div>
-            <h4 className="font-semibold text-sm text-[#17253A]">Choose a Gift</h4>
-            <p className="text-xs text-[#20232A]/75 leading-relaxed">
-              Browse the things we have picked out for our new home and life together.
-            </p>
+
+            <div className="space-y-4">
+              <div className="flex gap-4 items-start">
+                <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex-shrink-0 flex items-center justify-center text-sm">
+                  1
+                </div>
+                <div>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Choose a Gift</h4>
+                  <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed mt-0.5">
+                    Browse the things Kevin & Abigail have chosen for their new home and life together.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-4 items-start">
+                <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex-shrink-0 flex items-center justify-center text-sm">
+                  2
+                </div>
+                <div>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Purchase It</h4>
+                  <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed mt-0.5">
+                    Follow the direct store link or transfer any contribution amount toward group funds via UPI.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-4 items-start">
+                <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex-shrink-0 flex items-center justify-center text-sm">
+                  3
+                </div>
+                <div>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#17253A]">Mark as Purchased</h4>
+                  <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed mt-0.5">
+                    Click &quot;Mark as Purchased&quot; so other guests know it has already been taken care of. This helps prevent duplicate gifts.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-[#E4D6B8] space-y-2.5 shadow-sm text-center">
-            <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex items-center justify-center mx-auto text-sm">
-              2
+          {/* RIGHT COLUMN: Leave Us a Wedding Wish (5 Cols on Desktop) */}
+          <div className="lg:col-span-5 bg-white p-8 sm:p-10 rounded-3xl border border-[#E4D6B8] shadow-sm space-y-6">
+            <div className="space-y-1.5 border-b border-[#E4D6B8]/60 pb-4">
+              <span className="text-[11px] uppercase tracking-widest text-[#C7A96B] font-semibold">
+                Guestbook
+              </span>
+              <h3 className="text-2xl sm:text-3xl font-serif text-[#17253A] font-light">
+                Leave Us a Wedding Wish
+              </h3>
+              <p className="text-xs sm:text-sm text-[#20232A]/75 leading-relaxed">
+                Not able to give a gift? That is completely okay. We would love to hear from you anyway. Leave us a message, a wish for our marriage, or simply a few words for us to read and treasure after the wedding.
+              </p>
             </div>
-            <h4 className="font-semibold text-sm text-[#17253A]">Purchase It</h4>
-            <p className="text-xs text-[#20232A]/75 leading-relaxed">
-              Follow the instructions provided for the gift you would like to give us.
-            </p>
-          </div>
 
-          <div className="bg-white p-6 rounded-2xl border border-[#E4D6B8] space-y-2.5 shadow-sm text-center">
-            <div className="w-8 h-8 rounded-full bg-[#17253A] text-[#F8F5EF] font-serif font-medium flex items-center justify-center mx-auto text-sm">
-              3
-            </div>
-            <h4 className="font-semibold text-sm text-[#17253A]">Mark It as Purchased</h4>
-            <p className="text-xs text-[#20232A]/75 leading-relaxed">
-              Click &quot;Mark as Purchased&quot; so other guests know it has already been taken care of.
-            </p>
+            {wishSubmitted ? (
+              <div className="bg-[#F8F5EF] p-6 rounded-2xl border border-[#C7A96B]/40 space-y-2 text-center">
+                <CheckCircle2 className="w-7 h-7 text-[#C7A96B] mx-auto" />
+                <p className="font-serif text-[#17253A] font-medium text-base">Thank you!</p>
+                <p className="text-xs text-[#20232A]/80">We look forward to reading your message.</p>
+                <button
+                  onClick={() => setWishSubmitted(false)}
+                  className="mt-3 text-xs text-[#17253A] underline hover:text-[#C7A96B] transition font-medium"
+                >
+                  Send another message
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSendWish} className="space-y-4 text-left">
+                <div>
+                  <label className="block text-xs font-medium text-[#17253A] mb-1">
+                    Your Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Uncle David or Sarah"
+                    value={wishName}
+                    onChange={(e) => setWishName(e.target.value)}
+                    className="w-full border border-[#E4D6B8] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#17253A] mb-1">
+                    Wedding Wish / Message *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Wishing you a lifetime filled with laughter, love, and joy..."
+                    value={wishMessage}
+                    onChange={(e) => setWishMessage(e.target.value)}
+                    className="w-full border border-[#E4D6B8] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingWish}
+                  className="w-full bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C7A96B]/30"
+                >
+                  {submittingWish ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5 text-[#C7A96B]" /> Send Wedding Wish
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </section>
 
       {/* SECTION 5: Registry Catalog */}
-      <section className="max-w-6xl mx-auto px-6 py-12">
+      <section className="max-w-7xl mx-auto px-6 sm:px-12 py-12">
         <div className="text-center space-y-2 mb-12">
-          <h3 className="text-3xl sm:text-4xl font-light font-serif text-[#17253A]">
+          <h3 className="text-3xl sm:text-4xl md:text-5xl font-light font-serif text-[#17253A]">
             A Few Things For Our New Beginning
           </h3>
-          <p className="text-sm sm:text-base text-[#17253A]/70 italic font-serif">
+          <p className="text-base sm:text-lg text-[#17253A]/70 italic font-serif">
             Things we have chosen for the home and life we are building together.
           </p>
         </div>
@@ -473,7 +558,7 @@ export default function Home() {
                 >
                   <div>
                     {/* Item Image & Badges */}
-                    <div className="h-56 bg-[#F8F5EF] relative overflow-hidden flex items-center justify-center">
+                    <div className="h-60 bg-[#F8F5EF] relative overflow-hidden flex items-center justify-center">
                       {item.image_url ? (
                         <img
                           src={item.image_url}
@@ -509,11 +594,11 @@ export default function Home() {
                     </div>
 
                     {/* Content */}
-                    <div className="p-6">
+                    <div className="p-6 sm:p-7">
                       <span className="text-[10px] uppercase tracking-widest font-semibold text-[#C7A96B] bg-[#17253A]/5 px-2.5 py-1 rounded-md">
                         {item.category || "Wedding Gift"}
                       </span>
-                      <h3 className="font-serif text-lg text-[#17253A] mt-3 line-clamp-2 leading-snug">
+                      <h3 className="font-serif text-lg sm:text-xl text-[#17253A] mt-3 line-clamp-2 leading-snug">
                         {item.title}
                       </h3>
 
@@ -532,7 +617,7 @@ export default function Home() {
                           </div>
                         </div>
                       ) : item.price ? (
-                        <p className="text-base font-semibold text-[#17253A] mt-3">
+                        <p className="text-base sm:text-lg font-semibold text-[#17253A] mt-3 font-sans">
                           ₹{item.price.toLocaleString("en-IN")}
                         </p>
                       ) : null}
@@ -540,7 +625,7 @@ export default function Home() {
                   </div>
 
                   {/* Actions */}
-                  <div className="p-6 pt-0 space-y-2">
+                  <div className="p-6 sm:p-7 pt-0 space-y-2 font-sans">
                     {item.is_purchased ? (
                       <button
                         disabled
@@ -584,15 +669,15 @@ export default function Home() {
       </section>
 
       {/* SECTION 6: Standout "Presence Is Enough" Section */}
-      <section className="bg-[#17253A] text-[#F8F5EF] py-20 px-6 my-12 border-y border-[#C7A96B]/30">
-        <div className="max-w-3xl mx-auto text-center space-y-5">
+      <section className="bg-[#17253A] text-[#F8F5EF] py-20 px-6 sm:px-12 my-16 border-y border-[#C7A96B]/30">
+        <div className="max-w-4xl mx-auto text-center space-y-5">
           <div className="w-10 h-10 rounded-full bg-[#C7A96B]/20 text-[#C7A96B] flex items-center justify-center mx-auto">
             <Heart className="w-5 h-5 fill-[#C7A96B]" />
           </div>
-          <h3 className="text-3xl sm:text-4xl font-serif font-light text-[#F8F5EF]">
+          <h3 className="text-3xl sm:text-4xl md:text-5xl font-serif font-light text-[#F8F5EF]">
             Your Presence Is More Than Enough
           </h3>
-          <p className="text-sm sm:text-base text-[#F8F5EF]/90 leading-relaxed max-w-xl mx-auto">
+          <p className="text-base sm:text-lg text-[#F8F5EF]/90 leading-relaxed max-w-2xl mx-auto">
             More than anything, we are simply excited to celebrate this day with you. Having you there to share in our wedding, our joy, and the beginning of this new chapter means more to us than any gift could.
           </p>
           <p className="text-xs sm:text-sm text-[#C7A96B] italic font-serif">
@@ -601,91 +686,19 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 7: Standalone Wedding Wishes Form */}
-      <section className="max-w-2xl mx-auto px-6 py-16">
-        <div className="bg-white p-8 sm:p-10 rounded-3xl border border-[#E4D6B8] shadow-sm text-center space-y-6">
-          <div className="space-y-2">
-            <h3 className="text-2xl sm:text-3xl font-serif text-[#17253A] font-light">
-              Leave Us a Wedding Wish
-            </h3>
-            <p className="text-xs sm:text-sm text-[#20232A]/75 max-w-md mx-auto leading-relaxed">
-              Not able to give a gift? That is completely okay. We would love to hear from you anyway. Leave us a message, a wish for our marriage, or simply a few words for us to read and treasure after the wedding.
-            </p>
-          </div>
-
-          {wishSubmitted ? (
-            <div className="bg-[#F8F5EF] p-6 rounded-2xl border border-[#C7A96B]/40 space-y-2 text-center">
-              <CheckCircle2 className="w-8 h-8 text-[#C7A96B] mx-auto" />
-              <p className="font-serif text-[#17253A] font-medium text-base">Thank you!</p>
-              <p className="text-xs text-[#20232A]/80">We look forward to reading your message.</p>
-              <button
-                onClick={() => setWishSubmitted(false)}
-                className="mt-3 text-xs text-[#17253A] underline hover:text-[#C7A96B] transition"
-              >
-                Send another message
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleSendWish} className="space-y-4 text-left">
-              <div>
-                <label className="block text-xs font-medium text-[#17253A] mb-1">
-                  Your Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Uncle David or Sarah"
-                  value={wishName}
-                  onChange={(e) => setWishName(e.target.value)}
-                  className="w-full border border-[#E4D6B8] rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#17253A] mb-1">
-                  Wedding Wish / Message *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Wishing you a lifetime filled with laughter, love, and joy..."
-                  value={wishMessage}
-                  onChange={(e) => setWishMessage(e.target.value)}
-                  className="w-full border border-[#E4D6B8] rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#17253A] bg-[#F8F5EF]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submittingWish}
-                className="w-full bg-[#17253A] hover:bg-[#17253A]/90 text-[#F8F5EF] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C7A96B]/30"
-              >
-                {submittingWish ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <Send className="w-3.5 h-3.5 text-[#C7A96B]" /> Send Wedding Wish
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-        </div>
-      </section>
-
-      {/* SECTION 8: Closing Section */}
-      <footer className="border-t border-[#E4D6B8] pt-16 pb-12 px-6 text-center space-y-6">
-        <div className="max-w-md mx-auto space-y-2">
-          <h4 className="text-2xl font-serif text-[#17253A] italic font-light">Thank You</h4>
-          <p className="text-xs sm:text-sm text-[#20232A]/80 leading-relaxed">
+      {/* SECTION 7: Closing Section */}
+      <footer className="border-t border-[#E4D6B8] pt-16 pb-12 px-6 sm:px-12 text-center space-y-6">
+        <div className="max-w-xl mx-auto space-y-2">
+          <h4 className="text-2xl sm:text-3xl font-serif text-[#17253A] italic font-light">Thank You</h4>
+          <p className="text-sm sm:text-base text-[#20232A]/80 leading-relaxed">
             Whether you choose something from our registry, leave us a message, or simply celebrate with us on the day, thank you for being part of our story. We are so grateful to have you with us as we begin this next chapter.
           </p>
-          <div className="pt-2 text-base sm:text-lg font-serif font-medium text-[#17253A]">
+          <div className="pt-3 text-lg sm:text-xl font-serif font-medium text-[#17253A]">
             Kevin & Abigail
           </div>
         </div>
 
-        <div className="pt-8 flex items-center justify-between max-w-5xl mx-auto text-[11px] text-[#20232A]/40 border-t border-[#E4D6B8]">
+        <div className="pt-10 flex items-center justify-between max-w-7xl mx-auto text-[11px] text-[#20232A]/40 border-t border-[#E4D6B8]">
           <span>Celebrating Kevin & Abigail</span>
           {/* Subtle Couple Access Lock */}
           <button

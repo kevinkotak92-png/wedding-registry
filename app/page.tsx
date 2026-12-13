@@ -13,6 +13,7 @@ import {
   QrCode,
   Lock,
   Trash2,
+  Pencil,
   ClipboardList,
   Heart,
   Copy,
@@ -64,6 +65,7 @@ export default function Home() {
   const COUPLE_UPI_ID = "kevin.kotak92@okicici";
   const [copiedUpi, setCopiedUpi] = useState(false);
 
+  // Add Item Modal Form state
   const [showAddModal, setShowAddModal] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [title, setTitle] = useState("");
@@ -72,6 +74,17 @@ export default function Home() {
   const [category, setCategory] = useState("Home & Living");
   const [isGroupGift, setIsGroupGift] = useState(false);
 
+  // Edit Item Modal Form state
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editUrl, setEditUrl] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editImageUrl, setEditImageUrl] = useState("");
+  const [editCategory, setEditCategory] = useState("Home & Living");
+  const [editIsGroupGift, setEditIsGroupGift] = useState(false);
+  const [updatingItem, setUpdatingItem] = useState(false);
+
+  // Guest Gift & Reservation Modal state
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -79,6 +92,7 @@ export default function Home() {
   const [contributionAmount, setContributionAmount] = useState("");
   const [reserving, setReserving] = useState(false);
 
+  // Standalone Wedding Wishes Form state
   const [wishName, setWishName] = useState("");
   const [wishMessage, setWishMessage] = useState("");
   const [submittingWish, setSubmittingWish] = useState(false);
@@ -182,7 +196,7 @@ export default function Home() {
 
   async function handleAddItem(e: React.FormEvent) {
     e.preventDefault();
-    if (!title || !urlInput) return;
+    if (!title) return;
     setSaving(true);
 
     const parsedPrice = price ? parseFloat(price) : 0;
@@ -192,7 +206,7 @@ export default function Home() {
         title,
         price: parsedPrice,
         image_url: imageUrl || null,
-        product_url: urlInput,
+        product_url: urlInput || "",
         category,
         currency: "INR",
         is_purchased: false,
@@ -214,6 +228,53 @@ export default function Home() {
       alert("Error saving item: " + error.message);
     }
     setSaving(false);
+  }
+
+  function handleOpenEditModal(item: Item) {
+    setEditingItem(item);
+    setEditTitle(item.title);
+    setEditUrl(item.product_url || "");
+    const currentAmount = item.is_group_gift
+      ? item.target_amount || item.price || 0
+      : item.price || 0;
+    setEditPrice(currentAmount ? currentAmount.toString() : "");
+    setEditImageUrl(item.image_url || "");
+    setEditCategory(item.category || "Home & Living");
+    setEditIsGroupGift(item.is_group_gift);
+  }
+
+  async function handleUpdateItem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingItem || !editTitle.trim()) return;
+    setUpdatingItem(true);
+
+    const parsedPrice = editPrice ? parseFloat(editPrice) : 0;
+    const collected = editingItem.collected_amount || 0;
+    const updatedPurchased = editIsGroupGift
+      ? parsedPrice > 0 && collected >= parsedPrice
+      : editingItem.is_purchased;
+
+    const { error } = await supabase
+      .from("items")
+      .update({
+        title: editTitle.trim(),
+        product_url: editUrl.trim(),
+        price: parsedPrice,
+        image_url: editImageUrl.trim() || null,
+        category: editCategory,
+        is_group_gift: editIsGroupGift,
+        target_amount: editIsGroupGift ? parsedPrice : 0,
+        is_purchased: updatedPurchased,
+      })
+      .eq("id", editingItem.id);
+
+    if (!error) {
+      setEditingItem(null);
+      fetchItems();
+    } else {
+      alert("Error updating item: " + error.message);
+    }
+    setUpdatingItem(false);
   }
 
   async function handleDeleteItem(id: string) {
@@ -332,10 +393,136 @@ export default function Home() {
     setTimeout(() => setCopiedUpi(false), 2500);
   }
 
+  const featuredFunds = items.filter((item) => item.category === "Featured Fund");
+  const regularItems = items.filter((item) => item.category !== "Featured Fund");
+
   const inputClass =
     "w-full border border-[#E4C3CA] rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#8C233C] bg-[#FDF7F8]";
 
+    function renderItemCard(item: Item, isFeatured = false) {
+    const percentFunded = item.is_group_gift
+      ? Math.min(
+          100,
+          Math.round(
+            ((item.collected_amount || 0) / (item.target_amount || 1)) * 100
+          )
+        )
+      : 0;
+
     return (
+      <div
+        key={item.id}
+        className={`bg-white rounded-3xl overflow-hidden flex flex-col justify-between transition-all duration-300 ${
+          isFeatured
+            ? "border-2 border-[#C89B54] shadow-md hover:shadow-xl"
+            : "border border-[#E4C3CA] shadow-sm hover:shadow-md hover:border-[#C89B54]"
+        } ${item.is_purchased ? "opacity-65 bg-[#F9EBEE]" : ""}`}
+      >
+        <div>
+          <div className={`${isFeatured ? "h-64" : "h-60"} bg-[#F9EBEE] relative overflow-hidden flex items-center justify-center`}>
+            {item.image_url ? (
+              <img
+                src={item.image_url}
+                alt={item.title}
+                className="w-full h-full object-cover transition duration-500 hover:scale-105"
+              />
+            ) : (
+              <Gift className="w-12 h-12 text-[#8C233C]/40" />
+            )}
+
+            {isAdmin && (
+              <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+                <button
+                  onClick={() => handleOpenEditModal(item)}
+                  className="bg-[#5C1628] text-[#F4D69A] p-2 rounded-full shadow hover:bg-[#7A1E36] transition border border-[#C89B54]/50"
+                  title="Edit Item"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => handleDeleteItem(item.id)}
+                  className="bg-[#8C233C] text-white p-2 rounded-full shadow hover:bg-red-700 transition"
+                  title="Delete Item"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {item.is_purchased && (
+              <span className="absolute top-3 right-3 bg-[#5C1628] text-[#FDF7F8] text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm border border-[#C89B54]/40">
+                <Check className="w-3 h-3 text-[#F4D69A]" /> Purchased
+              </span>
+            )}
+            {item.is_group_gift && !item.is_purchased && (
+              <span
+                className={`absolute ${
+                  isAdmin ? "bottom-3 left-3" : "top-3 left-3"
+                } bg-[#5C1628] text-[#FDF7F8] text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm border border-[#C89B54]/40`}
+              >
+                <Users className="w-3 h-3 text-[#F4D69A]" /> {isFeatured ? "Featured Fund" : "Group Gift"}
+              </span>
+            )}
+          </div>
+
+          <div className="p-6 sm:p-7">
+            <span className="text-[10px] uppercase tracking-widest font-semibold text-[#8C233C] bg-[#F9EBEE] px-2.5 py-1 rounded-md border border-[#E4C3CA]/60">
+              {item.category || "Wedding Gift"}
+            </span>
+            <h3 className="font-serif text-lg sm:text-xl text-[#5C1628] mt-3 line-clamp-2 leading-snug">
+              {item.title}
+            </h3>
+
+            {item.is_group_gift ? (
+              <div className="mt-4 pt-2 border-t border-[#E4C3CA]">
+                <div className="flex justify-between text-xs text-[#2B1218]/80 mb-1.5 font-medium">
+                  <span>₹{(item.collected_amount || 0).toLocaleString("en-IN")} contributed</span>
+                  <span>₹{(item.target_amount || 0).toLocaleString("en-IN")} goal</span>
+                </div>
+                <div className="w-full bg-[#F9EBEE] rounded-full h-2.5 overflow-hidden border border-[#E4C3CA]">
+                  <div
+                    className="bg-gradient-to-r from-[#8C233C] to-[#C89B54] h-2.5 rounded-full transition-all duration-700"
+                    style={{ width: `${percentFunded}%` }}
+                  />
+                </div>
+              </div>
+            ) : item.price ? (
+              <p className="text-base sm:text-lg font-semibold text-[#5C1628] mt-3 font-sans">
+                ₹{item.price.toLocaleString("en-IN")}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="p-6 sm:p-7 pt-0 space-y-2 font-sans">
+          {item.is_purchased ? (
+            <button
+              disabled
+              className="w-full bg-[#F9EBEE] text-[#5C1628]/50 py-3 rounded-2xl text-xs font-medium cursor-not-allowed border border-[#E4C3CA]"
+            >
+              Purchased • Thank You
+            </button>
+          ) : item.is_group_gift ? (
+            <button
+              onClick={() => handleOpenGiftModal(item)}
+              className="w-full bg-[#5C1628] hover:bg-[#7A1E36] text-[#FDF7F8] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C89B54]/40"
+            >
+              <Users className="w-3.5 h-3.5 text-[#F4D69A]" /> Contribute Any Amount
+            </button>
+          ) : (
+            <button
+              onClick={() => handleOpenGiftModal(item)}
+              className="w-full py-3 bg-[#5C1628] hover:bg-[#7A1E36] text-[#FDF7F8] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 shadow-sm border border-[#C89B54]/40"
+            >
+              Gift This Item
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
     <main className="min-h-screen bg-[#FDF7F8] text-[#2B1218] font-sans antialiased selection:bg-[#F3D5DC] selection:text-[#5C1628]">
       {isAdmin && (
         <div className="fixed top-4 right-4 z-50 bg-[#5C1628] text-[#FDF7F8] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-3 border border-[#C89B54]/50 text-xs">
@@ -394,7 +581,7 @@ export default function Home() {
             Celebrating our wedding with the people we love most means the world to us. Your love, prayers, and presence as we step into this new chapter are truly the greatest blessings we could ask for.
           </p>
           <p>
-            For those who have asked how they might bless our new home, we have curated a small collection of pieces we will genuinely use and cherish for years to come.
+            For those who have asked how they might bless our new home and adventures ahead, we have curated a small collection of funds and pieces we will genuinely use and cherish for years to come.
           </p>
         </div>
       </section>
@@ -421,9 +608,9 @@ export default function Home() {
                   1
                 </div>
                 <div>
-                  <h4 className="font-semibold text-sm sm:text-base text-[#5C1628]">Choose a Gift</h4>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#5C1628]">Choose a Gift or Fund</h4>
                   <p className="text-xs sm:text-sm text-[#2B1218]/75 leading-relaxed mt-0.5">
-                    Browse the items we have picked out for our home and life together.
+                    Contribute toward one of our featured funds or browse the items we have picked out for our home.
                   </p>
                 </div>
               </div>
@@ -435,7 +622,7 @@ export default function Home() {
                 <div>
                   <h4 className="font-semibold text-sm sm:text-base text-[#5C1628]">Purchase or Contribute</h4>
                   <p className="text-xs sm:text-sm text-[#2B1218]/75 leading-relaxed mt-0.5">
-                    Follow the store link to order the gift directly, or contribute any amount toward a group gift via UPI.
+                    Contribute any amount toward a group fund via UPI, or follow the store link to order a gift directly.
                   </p>
                 </div>
               </div>
@@ -445,9 +632,9 @@ export default function Home() {
                   3
                 </div>
                 <div>
-                  <h4 className="font-semibold text-sm sm:text-base text-[#5C1628]">Mark as Purchased & Leave a Note</h4>
+                  <h4 className="font-semibold text-sm sm:text-base text-[#5C1628]">Confirm & Leave a Note</h4>
                   <p className="text-xs sm:text-sm text-[#2B1218]/75 leading-relaxed mt-0.5">
-                    Select &quot;Gift This Item&quot; to add your name and a wedding wish, marking it as claimed for other guests.
+                    Add your name and a wedding wish so we know who to thank and other guests see the updated progress.
                   </p>
                 </div>
               </div>
@@ -528,7 +715,30 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 4: Registry Catalog */}
+      {/* SECTION 4: Pinned Featured Funds (Honeymoon & Car Funds) */}
+      {!loading && featuredFunds.length > 0 && (
+        <section className="max-w-7xl mx-auto px-6 sm:px-12 pt-14 pb-4">
+          <div className="bg-gradient-to-b from-[#F9EBEE] to-[#FDF7F8] border border-[#C89B54]/50 rounded-[2rem] p-6 sm:p-10 shadow-xs">
+            <div className="text-center space-y-2 mb-10">
+              <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.25em] text-[#8C233C] font-semibold">
+                <Sparkles className="w-3.5 h-3.5 text-[#C89B54]" /> Featured Funds
+              </span>
+              <h3 className="text-3xl sm:text-4xl font-light font-serif text-[#5C1628]">
+                Big Dreams Ahead
+              </h3>
+              <p className="text-sm sm:text-base text-[#8C233C]/80 italic font-serif max-w-xl mx-auto">
+                Contribute any amount toward our first adventures and milestones together.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+              {featuredFunds.map((item) => renderItemCard(item, true))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 5: Registry Catalog */}
       <section className="max-w-7xl mx-auto px-6 sm:px-12 py-16">
         <div className="text-center space-y-2 mb-12">
           <span className="text-xs uppercase tracking-[0.25em] text-[#8C233C] font-semibold">
@@ -546,7 +756,7 @@ export default function Home() {
           <div className="flex justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-[#8C233C]" />
           </div>
-        ) : items.length === 0 ? (
+        ) : regularItems.length === 0 && featuredFunds.length === 0 ? (
           <div className="text-center py-20 border border-dashed border-[#E4C3CA] rounded-3xl bg-white/60 p-8 max-w-md mx-auto">
             <Gift className="w-10 h-10 text-[#8C233C] mx-auto mb-3" />
             <p className="font-serif text-[#5C1628] text-base">Our registry collection is being updated.</p>
@@ -554,122 +764,12 @@ export default function Home() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {items.map((item) => {
-              const percentFunded = item.is_group_gift
-                ? Math.min(
-                    100,
-                    Math.round(
-                      ((item.collected_amount || 0) / (item.target_amount || 1)) * 100
-                    )
-                  )
-                : 0;
-
-              return (
-                <div
-                  key={item.id}
-                  className={`bg-white rounded-3xl border border-[#E4C3CA] overflow-hidden shadow-sm flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:border-[#C89B54] ${
-                    item.is_purchased ? "opacity-65 bg-[#F9EBEE]" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="h-60 bg-[#F9EBEE] relative overflow-hidden flex items-center justify-center">
-                      {item.image_url ? (
-                        <img
-                          src={item.image_url}
-                          alt={item.title}
-                          className="w-full h-full object-cover transition duration-500 hover:scale-105"
-                        />
-                      ) : (
-                        <Gift className="w-12 h-12 text-[#8C233C]/40" />
-                      )}
-
-                      {isAdmin && (
-                        <button
-                          onClick={() => handleDeleteItem(item.id)}
-                          className="absolute top-3 left-3 bg-[#8C233C] text-white p-2 rounded-full shadow hover:bg-red-700 transition"
-                          title="Delete Item"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-
-                      {item.is_purchased && (
-                        <span className="absolute top-3 right-3 bg-[#5C1628] text-[#FDF7F8] text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm border border-[#C89B54]/40">
-                          <Check className="w-3 h-3 text-[#F4D69A]" /> Purchased
-                        </span>
-                      )}
-                      {item.is_group_gift && !item.is_purchased && (
-                        <span
-                          className={`absolute top-3 ${
-                            isAdmin ? "left-12" : "left-3"
-                          } bg-[#5C1628] text-[#FDF7F8] text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1 shadow-sm border border-[#C89B54]/40`}
-                        >
-                          <Users className="w-3 h-3 text-[#F4D69A]" /> Group Gift
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="p-6 sm:p-7">
-                      <span className="text-[10px] uppercase tracking-widest font-semibold text-[#8C233C] bg-[#F9EBEE] px-2.5 py-1 rounded-md border border-[#E4C3CA]/60">
-                        {item.category || "Wedding Gift"}
-                      </span>
-                      <h3 className="font-serif text-lg sm:text-xl text-[#5C1628] mt-3 line-clamp-2 leading-snug">
-                        {item.title}
-                      </h3>
-
-                      {item.is_group_gift ? (
-                        <div className="mt-4 pt-2 border-t border-[#E4C3CA]">
-                          <div className="flex justify-between text-xs text-[#2B1218]/80 mb-1.5 font-medium">
-                            <span>₹{(item.collected_amount || 0).toLocaleString("en-IN")} contributed</span>
-                            <span>₹{(item.target_amount || 0).toLocaleString("en-IN")} goal</span>
-                          </div>
-                          <div className="w-full bg-[#F9EBEE] rounded-full h-2 overflow-hidden border border-[#E4C3CA]">
-                            <div
-                              className="bg-gradient-to-r from-[#8C233C] to-[#C89B54] h-2 rounded-full transition-all duration-700"
-                              style={{ width: `${percentFunded}%` }}
-                            />
-                          </div>
-                        </div>
-                      ) : item.price ? (
-                        <p className="text-base sm:text-lg font-semibold text-[#5C1628] mt-3 font-sans">
-                          ₹{item.price.toLocaleString("en-IN")}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className="p-6 sm:p-7 pt-0 space-y-2 font-sans">
-                    {item.is_purchased ? (
-                      <button
-                        disabled
-                        className="w-full bg-[#F9EBEE] text-[#5C1628]/50 py-3 rounded-2xl text-xs font-medium cursor-not-allowed border border-[#E4C3CA]"
-                      >
-                        Purchased • Thank You
-                      </button>
-                    ) : item.is_group_gift ? (
-                      <button
-                        onClick={() => handleOpenGiftModal(item)}
-                        className="w-full bg-[#5C1628] hover:bg-[#7A1E36] text-[#FDF7F8] py-3 rounded-2xl text-xs font-medium transition flex items-center justify-center gap-2 shadow-sm border border-[#C89B54]/40"
-                      >
-                        <Users className="w-3.5 h-3.5 text-[#F4D69A]" /> Contribute Any Amount
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleOpenGiftModal(item)}
-                        className="w-full py-3 bg-[#5C1628] hover:bg-[#7A1E36] text-[#FDF7F8] rounded-2xl text-xs font-medium transition flex items-center justify-center gap-1.5 shadow-sm border border-[#C89B54]/40"
-                      >
-                        Gift This Item
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            {regularItems.map((item) => renderItemCard(item, false))}
           </div>
         )}
       </section>
 
-      {/* SECTION 5: Royal Maroon Closing Banner */}
+      {/* SECTION 6: Royal Maroon Closing Banner */}
       <section className="bg-gradient-to-br from-[#5C1628] via-[#4A101F] to-[#3B0C18] text-[#FDF7F8] py-20 px-6 sm:px-12 mt-16 border-t border-[#C89B54]/40">
         <div className="max-w-3xl mx-auto text-center space-y-5">
           <div className="w-10 h-10 rounded-full bg-[#C89B54]/20 text-[#F4D69A] flex items-center justify-center mx-auto border border-[#C89B54]/40">
@@ -706,7 +806,7 @@ export default function Home() {
         <div className="fixed inset-0 bg-[#2B1218]/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-[#E4C3CA] font-sans">
             <h3 className="text-xl font-serif text-[#5C1628]">
-              {selectedItem.is_group_gift ? "Contribute to Group Gift" : "Gift This Item"}
+              {selectedItem.is_group_gift ? "Contribute to Fund" : "Gift This Item"}
             </h3>
             <p className="text-xs text-[#2B1218]/70 mt-1 font-medium">{selectedItem.title}</p>
 
@@ -761,7 +861,7 @@ export default function Home() {
                   <input
                     type="number"
                     required
-                    placeholder="e.g. 2000"
+                    placeholder="e.g. 5000"
                     value={contributionAmount}
                     onChange={(e) => setContributionAmount(e.target.value)}
                     className={inputClass}
@@ -991,18 +1091,18 @@ export default function Home() {
         <div className="fixed inset-0 bg-[#2B1218]/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto border border-[#E4C3CA]">
             <h3 className="text-xl font-serif text-[#5C1628] mb-4">
-              Add Gift to Registry
+              Add Gift or Fund to Registry
             </h3>
 
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-[#5C1628] mb-1">
-                  Product Link (URL)
+                  Product Link (URL — Optional for Featured Funds)
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="url"
-                    placeholder="https://amazon.in/... or any store"
+                    placeholder="https://amazon.in/... or leave blank for a fund"
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
                     className={inputClass}
@@ -1021,11 +1121,12 @@ export default function Home() {
               <form onSubmit={handleAddItem} className="space-y-4 pt-2">
                 <div>
                   <label className="block text-xs font-medium text-[#5C1628] mb-1">
-                    Item Title
+                    Title *
                   </label>
                   <input
                     type="text"
                     required
+                    placeholder="e.g. Honeymoon Fund or First Car Fund"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     className={inputClass}
@@ -1035,12 +1136,12 @@ export default function Home() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#5C1628] mb-1">
-                      Price / Target (₹ INR)
+                      Price / Target Goal (₹ INR)
                     </label>
                     <input
                       type="number"
                       step="any"
-                      placeholder="e.g. 15000"
+                      placeholder="e.g. 100000"
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
                       className={inputClass}
@@ -1052,9 +1153,15 @@ export default function Home() {
                     </label>
                     <select
                       value={category}
-                      onChange={(e) => setCategory(e.target.value)}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        if (e.target.value === "Featured Fund") {
+                          setIsGroupGift(true);
+                        }
+                      }}
                       className={inputClass}
                     >
+                      <option value="Featured Fund">Featured Fund (Pinned at Top)</option>
                       <option value="Home & Living">Home & Living</option>
                       <option value="Kitchen & Dining">Kitchen & Dining</option>
                       <option value="Travel & Honeymoon">Travel & Honeymoon</option>
@@ -1069,6 +1176,7 @@ export default function Home() {
                   </label>
                   <input
                     type="url"
+                    placeholder="https://images.unsplash.com/..."
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
                     className={inputClass}
@@ -1107,6 +1215,125 @@ export default function Home() {
                 </div>
               </form>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDIT ITEM (Couple Mode) */}
+      {editingItem && (
+        <div className="fixed inset-0 bg-[#2B1218]/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto border border-[#E4C3CA]">
+            <h3 className="text-xl font-serif text-[#5C1628] mb-4">
+              Edit Registry Item
+            </h3>
+
+            <form onSubmit={handleUpdateItem} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#5C1628] mb-1">
+                  Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#5C1628] mb-1">
+                    Price / Target Goal (₹ INR)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#5C1628] mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => {
+                      setEditCategory(e.target.value);
+                      if (e.target.value === "Featured Fund") {
+                        setEditIsGroupGift(true);
+                      }
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="Featured Fund">Featured Fund (Pinned at Top)</option>
+                    <option value="Home & Living">Home & Living</option>
+                    <option value="Kitchen & Dining">Kitchen & Dining</option>
+                    <option value="Travel & Honeymoon">Travel & Honeymoon</option>
+                    <option value="Experiences">Experiences</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#5C1628] mb-1">
+                  Image Link (URL)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={editImageUrl}
+                  onChange={(e) => setEditImageUrl(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#5C1628] mb-1">
+                  Product Link (URL — Optional)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={editUrl}
+                  onChange={(e) => setEditUrl(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 p-3 bg-[#F9EBEE] border border-[#E4C3CA] rounded-xl">
+                <input
+                  type="checkbox"
+                  id="editGroupGiftToggle"
+                  checked={editIsGroupGift}
+                  onChange={(e) => setEditIsGroupGift(e.target.checked)}
+                  className="rounded border-[#E4C3CA] text-[#5C1628] focus:ring-[#8C233C] w-4 h-4"
+                />
+                <label htmlFor="editGroupGiftToggle" className="text-xs text-[#5C1628] font-medium cursor-pointer">
+                  Enable Group Contribution (Switch between Direct Purchase & Pooling)
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="px-4 py-2 border border-[#E4C3CA] rounded-xl text-xs text-[#2B1218] hover:bg-[#F9EBEE]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingItem}
+                  className="px-5 py-2 bg-[#5C1628] text-[#FDF7F8] rounded-xl text-xs font-medium hover:bg-[#7A1E36] transition disabled:opacity-50 flex items-center gap-1.5 border border-[#C89B54]/40"
+                >
+                  {updatingItem && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Save Changes
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
